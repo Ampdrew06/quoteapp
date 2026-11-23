@@ -1,9 +1,10 @@
+import {roofVentLabel} from '../../lib/Calculations/roofVentPricing';
 import QuotationOutline from '../../components/QuotationOutline';
 import React from 'react';
 const mm=value=>Number(value).toFixed(1).replace(/\.0$/,'');
 // D/O presentation only. All coordinates and dimensions come from the applied
 // roof geometry; the detailed factory plan remains a separate component.
-export default function VictorianHippedCustomerPlan({geometry:g,separateOutlineStrokes=false}){
+export default function VictorianHippedCustomerPlan({geometry:g,separateOutlineStrokes=false,onMoveVent}){
  if(!g?.valid)return null;
  const minX=Math.min(...g.externalOutline.map(p=>p.xMM)),maxX=Math.max(...g.externalOutline.map(p=>p.xMM));
  const scale=Math.min(550/(maxX-minX),430/g.externalProjectionMM),left=(820-(maxX-minX)*scale)/2,right=left+(maxX-minX)*scale,top=105,bottom=top+g.externalProjectionMM*scale;
@@ -15,10 +16,10 @@ export default function VictorianHippedCustomerPlan({geometry:g,separateOutlineS
   return <g data-dimension={text}><line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#334155" markerStart="url(#vh-customer-arrow)" markerEnd="url(#vh-customer-arrow)"/>
    <text x={vertical?undefined:cx} y={vertical?undefined:cy-7} transform={vertical?`translate(${cx-8},${cy}) rotate(-90)`:undefined} textAnchor="middle" fontSize="13">{text}</text></g>;
  };
- return <svg viewBox="0 0 820 670" role="img" aria-label="Victorian hipped lean-to plan preview with internal and external dimensions" style={{width:'100%',display:'block',border:'1px solid #f1f5f9',borderRadius:8}}>
+ return <><svg viewBox="0 0 820 670" role="img" aria-label="Victorian hipped lean-to plan preview with internal and external dimensions" style={{width:'100%',display:'block',border:'1px solid #f1f5f9',borderRadius:8}}>
  <defs><marker id="vh-customer-arrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10" fill="none" stroke="#334155" strokeWidth="2"/></marker></defs>
  <QuotationOutline editable={separateOutlineStrokes} points={outline(g.externalOutline)} fill="#f8fafc" stroke="#64748b" strokeWidth="1"/>
- {g.rafterLayout?.members.map(r=>line(r.start,r.end,{key:r.id,stroke:'#2563eb',strokeWidth:3}))}
+ {g.rafterLayout?.members.map(r=>line(r.start,r.end,{key:r.id,stroke:g.rafterLayout.facets.find(f=>f.facetId===r.facetId)?.lockedVentCentresMM?.some(p=>Math.abs(p-r.positionMM)<0.01)?'#0f766e':'#2563eb',strokeWidth:3}))}
  {g.wallMembers?.map(r=>line(r.start,r.end,{key:r.id,stroke:'#111827',strokeWidth:3}))}
  {g.hips.map(h=>line(h.start,h.end,{key:h.id,stroke:'#111827',strokeWidth:3}))}
  <QuotationOutline editable={separateOutlineStrokes} points={outline(g.internalOutline)} fill="none" stroke="#111827" strokeWidth="2"/>
@@ -36,9 +37,31 @@ export default function VictorianHippedCustomerPlan({geometry:g,separateOutlineS
   const index=g.internalOutline.findIndex(p=>Math.hypot(p.xMM-f.end.xMM,p.yMM-f.end.yMM)<.001),outer=g.externalOutline[index]||f.end,leftCorner=f.end.xMM<g.widthMM/2,frontCorner=Math.abs(f.end.yMM-g.projectionMM)<.001;
   return <text key={`angle-${f.id}`} data-corner-angle={g.cornerAnglesDeg[i]} x={x(outer.xMM)+(leftCorner?-12:12)} y={y(outer.yMM)+(frontCorner?22:5)} textAnchor={leftCorner?'end':'start'} fontSize="12" fill="#334155" stroke="white" strokeWidth="4" paintOrder="stroke">{Number(g.cornerAnglesDeg[i].toFixed(2))}°</text>;
  })}
+ {g.rafterLayout?.ventOpenings?.map(vent=>{
+  const label=`${vent.facetId} roof vent · ${roofVentLabel(vent.option)}`;
+  const [a,b]=vent.corners;
+  const size=Math.min(27,vent.option.widthMM*scale*0.4);
+  return <g key={vent.id} aria-label={label}>
+   <title>{label}</title>
+   <polygon points={outline(vent.corners).map(point=>point.join(',')).join(' ')} fill="#dbeafe" stroke="#111827" strokeWidth="2"/>
+   <polyline points={outline([a,vent.hinge,b]).map(point=>point.join(',')).join(' ')} fill="none" stroke="#111827"/>
+   {onMoveVent&&[vent.previousCentre,vent.nextCentre].map((centre,index)=>{
+    const point=vent.buttonPoints[index];
+    const direction=index===0?'decrease':'increase';
+    return <foreignObject key={direction} x={x(point.xMM)-size/2} y={y(point.yMM)-size/2} width={size} height={size}>
+     <button type="button" disabled={centre==null} aria-label={`${label}: ${direction} centre by 50 mm`}
+      onClick={()=>onMoveVent(vent.id,centre)} style={{display:'block',width:'100%',height:'100%',padding:0,border:'1px solid #0284c7',borderRadius:5,color:centre==null?'#475569':'#fff',background:centre==null?'#e2e8f0':'#0284c7'}}>
+      {index===0?'‹':'›'}
+     </button>
+    </foreignObject>;
+   })}
+  </g>;
+ })}
  {dimension(x(0),top-20,x(g.widthMM),top-20,`${mm(g.widthMM)} int`)}
  {dimension(left,bottom+52,right,bottom+52,`${mm(g.externalWidthMM)} ext`)}
  {dimension(left-90,top,left-90,bottom,`${mm(g.externalProjectionMM)} ext`,true)}
  {dimension(right+90,top,right+90,y(g.projectionMM),`${mm(g.projectionMM)} int`,true)}
- </svg>;
+ </svg>
+ {g.rafterLayout?.unplacedVents?.length>0&&<p role="status">Vent positions to confirm. No opening fits the current framing on {g.rafterLayout.unplacedVents.map(({facetId,count})=>`${facetId} (${count})`).join(', ')}.</p>}
+ </>;
 }

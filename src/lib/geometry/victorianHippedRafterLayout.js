@@ -1,3 +1,4 @@
+import {resolveVictorianHippedFacetVents} from './victorianHippedVentLayout';
 import {automaticSupportCentres} from './automaticSupportSpacing';
 import {buildDefaultFrontRafterLayout} from '../Manufacturing/rafterLayoutBuilder';
 import {resolveLeanToRafterLayout} from './leanToRafterLayout';
@@ -8,8 +9,8 @@ const distance=(a,b)=>Math.hypot(a.xMM-b.xMM,a.yMM-b.yMM);
 
 // All lengths here are between internal plan datums, without timber cuts,
 // terminal deductions, eaves extensions or spar-hook adjustments.
-export function buildVictorianHippedRafterLayout({geometry:g,positionsByFacet={},alignmentByFacet={},materials={}}) {
- const errors=[],members=[],facets=[];
+export function buildVictorianHippedRafterLayout({geometry:g,positionsByFacet={},alignmentByFacet={},ventsByFacet={},ventCentres={},materials={}}) {
+ const errors=[],members=[],facets=[],ventOpenings=[],unplacedVents=[];
  const spacing=Number(materials.rafter_spacing_mm??665),first=Number(materials.rafter_first_center_mm??690);
  if(!Number.isFinite(spacing)||!Number.isFinite(first)||!(spacing>0&&first>0))return {valid:false,errors:['Positive rafter spacing and first centre are required.'],members:[],facets:[]};
  const hitBoundary=(f,end)=>{
@@ -37,6 +38,14 @@ export function buildVictorianHippedRafterLayout({geometry:g,positionsByFacet={}
   }else positions=automaticSupportCentres({startMM:24,endMM:f.internalLengthMM-24,firstCentreMM:24+spacing,spacingMM:spacing}).slice(1,-1);
 
   if(!manual)positions=positions.filter(p=>p>72&&p<f.internalLengthMM-72);
+  const fan=(f.id==='F2'||f.id==='F4')&&alignment!=='perpendicular'&&f.internalLengthMM<=2*VICTORIAN_MAX_SPACING_MM+1e-7&&positions.some(p=>Math.abs(p-f.internalLengthMM/2)<0.01);
+  const protectedCentres=f.id==='F3'?g.bosses.map(boss=>boss.xMM-f.start.xMM)
+   .filter(p=>p>72&&p<f.internalLengthMM-72):[];
+  const vents=resolveVictorianHippedFacetVents({facet:f,quantities:ventsByFacet[f.id],
+   centres:ventCentres,positions,spacing,protectedCentres,hitBoundary,fan});
+  positions=vents.positions;
+  ventOpenings.push(...vents.openings.map(vent=>({...vent,facetId:f.id})));
+  if(vents.unplaced)unplacedVents.push({facetId:f.id,count:vents.unplaced});
   const resolved=resolveLeanToRafterLayout({widthMM:f.internalLengthMM,positions,boundaryStartMM:24,boundaryEndMM:f.internalLengthMM-24});
   if(!resolved.valid){errors.push(`${f.label}: ${resolved.errors.join(' ')}`);continue;}
   const facetMembers=[];
@@ -57,8 +66,8 @@ export function buildVictorianHippedRafterLayout({geometry:g,positionsByFacet={}
    if(!(planLengthMM>0&&startHeightMM>0)||startHeightMM>g.riseMM+1e-5){errors.push(`${f.label}: invalid support height at ${positionMM}mm.`);return;}
    members.push(member);facetMembers.push(member);
   });
-  facets.push({facetId:f.id,label:f.label,alignment,manual,positionsMM:resolved.interiorMM,gapsMM:resolved.gapsMM,members:facetMembers,counts:{bossRafters:facetMembers.filter(r=>r.role==='boss-rafter').length,rafters:facetMembers.filter(r=>r.role==='rafter').length,jacks:facetMembers.filter(r=>r.role==='jack').length}});
+  facets.push({lockedVentCentresMM:vents.locked??[],facetId:f.id,label:f.label,alignment,manual,positionsMM:resolved.interiorMM,gapsMM:resolved.gapsMM,members:facetMembers,counts:{bossRafters:facetMembers.filter(r=>r.role==='boss-rafter').length,rafters:facetMembers.filter(r=>r.role==='rafter').length,jacks:facetMembers.filter(r=>r.role==='jack').length}});
  }
  members.forEach((r,i)=>{r.reference=`R${i+1}`;});
- return {valid:errors.length===0,errors,members,facets,counts:{bossRafters:members.filter(r=>r.role==='boss-rafter').length,rafters:members.filter(r=>r.role==='rafter').length,jacks:members.filter(r=>r.role==='jack').length,total:members.length},sideFirstCentreMM:first,spacingMM:spacing,frontFacetMaxSpacingMM:VICTORIAN_MAX_SPACING_MM};
+ return {valid:errors.length===0,errors,members,facets,ventOpenings,unplacedVents,counts:{bossRafters:members.filter(r=>r.role==='boss-rafter').length,rafters:members.filter(r=>r.role==='rafter').length,jacks:members.filter(r=>r.role==='jack').length,total:members.length},sideFirstCentreMM:first,spacingMM:spacing,frontFacetMaxSpacingMM:VICTORIAN_MAX_SPACING_MM};
 }

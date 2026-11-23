@@ -11,7 +11,15 @@ export default function VictorianHippedRafterEditor({inputs,materials,admin,onCh
  if(!admin)return null;
  const facets=auto.valid?auto.facets:[];
  const i=facets.findIndex(f=>f.id===facet),f=facets[i],side=f?.id==='F1'||f?.id==='F5';
+ const currentFacet=current.rafterLayout?.facets.find(row=>row.facetId===facet);
+ const locked=currentFacet?.lockedVentCentresMM??[];
  const apply=(value,chosenAlignment=alignment)=>{
+  if(locked.length&&value!=null){
+   const openings=current.rafterLayout.ventOpenings.filter(vent=>vent.facetId===facet);
+   const intact=openings.every(({left,right})=>value.some(p=>Math.abs(p-left)<0.01)&&
+    value.some(p=>Math.abs(p-right)<0.01)&&!value.some(p=>p>left+0.01&&p<right-0.01));
+   if(!intact){setMessage('Keep the two supporting rafters and leave the vent bay clear.');return false;}
+  }
   const positions={...inputs.victorianHippedFacetPositionsMM,[facet]:value};
   const modes={...inputs.victorianHippedRafterAlignment,...((facet==='F2'||facet==='F4')?{[facet]:chosenAlignment}:{})};
   const checked=buildVictorianHippedGeometry({inputs:{...inputs,victorianHippedFacetPositionsMM:positions,victorianHippedRafterAlignment:modes},materials});
@@ -28,7 +36,8 @@ export default function VictorianHippedRafterEditor({inputs,materials,admin,onCh
   </select></label>
   {!auto.valid&&<p>Enter valid roof dimensions to edit rafter positions.</p>}
   {f&&<RafterPositionEditor key={facet} admin widthMM={f.internalLengthMM}
-   positions={inputs.victorianHippedFacetPositionsMM?.[facet]??null}
+   lockedCentresMM={locked} lockedMemberLabel="Vent rafter — locked"
+   positions={currentFacet?.positionsMM??inputs.victorianHippedFacetPositionsMM?.[facet]??null}
    automaticPositions={auto.rafterLayout.facets.find(r=>r.facetId===facet)?.positionsMM??[]}
    boundaryStartMM={24} boundaryEndMM={f.internalLengthMM-24}
    boundaryStartLabel={side||auto.leftEndType==='wall'&&f.id==='F3'?'Wall slot — locked':'Hip seat — locked'} boundaryEndLabel={auto.rightEndType==='wall'&&f.id==='F3'?'Wall slot — locked':'Hip seat — locked'}

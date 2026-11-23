@@ -19,8 +19,16 @@ export default function VictorianRafterPositionEditor({inputs,materials,admin,on
  const side=i===0?'left':i===automatic.facets.length-1?'right':null;
  const sidePositions=(g,side)=>g.jackRafters.filter(r=>r.facetId===(side==='left'?g.facets[0].id:g.facets[g.facets.length-1].id)).map(r=>side==='left'?r.positionMM:g.facets[g.facets.length-1].internalLengthMM-r.positionMM).sort((a,b)=>a-b);
  const automaticPositions=f?(side?[...automatic.layout.centresMM.slice(1,-1),automatic.terminalTrussCentreMM,...sidePositions(automatic,side)]:[...automatic.intermediateBars,...automatic.jackRafters].filter(r=>r.facetId===facet).map(r=>r.positionMM).sort((a,b)=>a-b)):[];
- const positions=f?(side?[...(inputs.victorianRearTrussPositionsMM??automatic.layout.centresMM.slice(1,-1)),automatic.terminalTrussCentreMM,...(inputs.victorianSideJackPositionsMM?.[side]??sidePositions(automatic,side))]:inputs.victorianFacetPositionsMM?.[facet]??null):null;
+ const active=geometryBuilder({inputs,materials});
+ const locked=active.vents?.lockedByFacet[facet]??[];
+ const positions=f&&active.valid?(side?[...active.layout.centresMM.slice(1,-1),active.terminalTrussCentreMM,...sidePositions(active,side)]
+  :[...active.intermediateBars,...active.jackRafters].filter(r=>r.facetId===facet).map(r=>r.positionMM).sort((a,b)=>a-b)):null;
  const apply=value=>{
+  if(value&&locked.length){
+   const bays=active.vents.openings.filter(vent=>side?vent.side:vent.facetId===facet);
+   if(bays.some(({left,right})=>!value.some(p=>Math.abs(p-left)<0.01)||!value.some(p=>Math.abs(p-right)<0.01)||
+    value.some(p=>p>left+0.01&&p<right-0.01))){setMessage('Keep the vent supports in place and leave the opening clear.');return false;}
+  }
   let patch;
   if(side){
    if(value!=null&&!value.some(p=>Math.abs(p-automatic.terminalTrussCentreMM)<0.01)){setMessage('The boss truss must remain at its fixed centre.');return false;}
@@ -38,7 +46,7 @@ export default function VictorianRafterPositionEditor({inputs,materials,admin,on
    positions={positions} automaticPositions={automaticPositions} facetLabel={`Victorian facet ${i+1}`}
    boundaryStartMM={side?31.5:24} boundaryEndMM={f.internalLengthMM-24}
    boundaryStartLabel={side?'Wall truss — locked':'Hip — locked'} boundaryEndLabel="Hip — locked"
-   lockedCentresMM={side?[automatic.terminalTrussCentreMM]:[]} lockedMemberLabel="Boss truss — locked"
+   lockedCentresMM={side?[automatic.terminalTrussCentreMM,...locked]:locked} lockedMemberLabel="Truss or vent support — locked"
    memberLabel={side?'Member':'Rafter'} showFacetSelector={false} onApply={apply}/>}
   {message&&<p role="alert">{message}</p>}
  </section>;

@@ -976,6 +976,20 @@ const exclusions = useMemo(() => ({}), []); // Landing = no exclusions (customer
 const ventLayoutInputs={roofStyle,roofVentQuantities,roofVentOffsetsMM,widthMM,projMM,pitchDeg,leanToRafterPositionsMM};
 const ventLayout=buildLeanToVentLayout(ventLayoutInputs,m);
 const hippedVentLayout=buildHippedLeanToVentLayout(hippedGeom,roofStyle==='hippedLeanTo'?hippedVentQuantities:null);
+const storeHippedVents = quantities => {
+  setHippedVentQuantities(quantities);
+  const stored = JSON.parse(localStorage.getItem('leanToInputs') || '{}');
+  localStorage.setItem('leanToInputs', JSON.stringify({ ...stored, hippedVentQuantities: quantities }));
+};
+const positionHippedFrontVent = (index, centre) => {
+  const next = {
+    ...hippedVentQuantities,
+    frontCentresMM: { ...hippedVentQuantities.frontCentresMM, [index]: centre },
+  };
+  const { errors } = buildHippedLeanToVentLayout(hippedGeom, next);
+  if (!errors.length) storeHippedVents(next);
+  return errors.join(' ');
+};
 const proposedVentCentre=(id,centre)=>{
   const {rafters,...settings}=roofVentOffsetsMM;
   return {...settings,centres:{...settings.centres,[id]:centre}};
@@ -990,6 +1004,12 @@ const storeRoofVents=(quantities,offsets)=>{
   setRoofVentOffsetsMM(offsets);
   const stored=JSON.parse(localStorage.getItem('leanToInputs')||'{}');
   localStorage.setItem('leanToInputs',JSON.stringify({...stored,roofVentQuantities:quantities,roofVentOffsetsMM:offsets}));
+};
+const positionVent = (id, centre) => {
+  const settings = proposedVentCentre(id, centre);
+  const { error } = layoutWithVentSettings(settings);
+  if (!error) storeRoofVents(roofVentQuantities, settings);
+  return error;
 };
 const totalsInput = useMemo(
   () => ({
@@ -1435,6 +1455,32 @@ const hippedDesignErrors = validateTradeHippedDesign({
   resolvedRightHipWidthMM:hippedGeom?.rightPitchDerivedHipWidthMM,
 });
 const showDesignError = hippedDesignErrors.length > 0 && (showQuote || quoteError || (widthMM !== "" && projMM !== ""));
+const showQuoteResult = showQuote && !ventPricing.error && !coveringPricingError && summaryMaterials.leanToRafterLayout?.valid!==false&&hippedGeom?.manualRafterLayout?.valid!==false && hippedDesignErrors.length === 0 && (!isCentralBoss || centralPricingReady);
+const leanToPlan = (
+  <PlanDiagramLeanTo
+    roofVentLayout={ventLayout}
+    canMoveVent={canMoveVent}
+    onMoveVent={positionVent}
+    rafterPositionsMM={leanToRafterPositionsMM}
+    iw={num(widthMM)}
+    ip={num(projMM)}
+    sft={num(m.side_frame_thickness_mm ?? 70)}
+    leftSupportDepthMM={num(leftSupportDepthMM, 70)}
+    rightSupportDepthMM={num(rightSupportDepthMM, 70)}
+    lip={num(m.fascia_lip_mm ?? 25)}
+    soffit={num(eavesOverhangMM)}
+    frameOn={num(m.frame_on_mm ?? 70)}
+    leftOH={num(leftOverhangMM, 0)}
+    rightOH={num(rightOverhangMM, 0)}
+    leftWall={leftWall}
+    rightWall={rightWall}
+    rafterSpacing={num(m.rafter_spacing_mm ?? 665)}
+    firstCentre={num(m.rafter_first_center_mm ?? 690)}
+    pitchDeg={num(pitchDeg, 15)}
+    outlet={gutterOutlet}
+    gutterColor={gutterColor}
+  />
+);
 const collapseQuoteInputs = showQuote && !quoteInputsExpanded && hippedDesignErrors.length === 0;
 
 const canQuote =
@@ -1799,6 +1845,59 @@ const displayExtProjectionMM =
   isCentralBoss && centralDesign?.valid ? centralDesign.externalProjectionMM : roofStyle === "hippedLeanTo" && hippedGeom
     ? hippedGeom.externalProjectionMM
     : extProjectionMM;
+
+const designPlan = roofStyle === "hippedLeanTo" ? (
+  <PlanDiagramHippedLeanTo
+  roofVentOpenings={hippedVentLayout.openings}
+  onMoveFrontVent={positionHippedFrontVent}
+  isAdmin={isAdmin}
+  bossArrangement={bossArrangement}
+  iw={num(widthMM)}
+  ip={num(projMM)}
+
+  leftHipWidth={
+  isCentralBoss ? num(widthMM)/2 : hippedGeom?.leftPitchDerivedHipWidthMM ??
+  num(leftHipWidthMM, 1000)
+}
+
+rightHipWidth={
+  isCentralBoss ? num(widthMM)/2 : hippedGeom?.rightPitchDerivedHipWidthMM ??
+  num(rightHipWidthMM, 1000)
+}
+
+frontRafterLayout={
+  hippedGeom?.frontRafterLayoutV2
+}
+
+  hippedSides={activeHippedSides}
+  pitchDeg={num(pitchDeg, 15)}
+
+  leftSidePitchDeg={isCentralBoss ? centralDesign?.sidePitchDeg : hippedGeom?.leftSidePitchDeg}
+  rightSidePitchDeg={isCentralBoss ? centralDesign?.sidePitchDeg : hippedGeom?.rightSidePitchDeg}
+  soffitDepthMM={num(eavesOverhangMM)}
+  rafterSpacing={num(m.rafter_spacing_mm ?? 665)}
+  firstCentre={num(m.rafter_first_center_mm ?? 690)}
+  tileSystem={tileSystem}
+
+  externalWidthMM={displayExtWidthMM}
+  externalProjectionMM={displayExtProjectionMM}
+
+  leftExternalAllowanceMM={isCentralBoss ? (displayExtWidthMM-num(widthMM))/2 : hippedGeom?.leftExternalAllowanceMM}
+  rightExternalAllowanceMM={isCentralBoss ? (displayExtWidthMM-num(widthMM))/2 : hippedGeom?.rightExternalAllowanceMM}
+
+  leftSideRingBeamLayout={hippedGeom?.leftSideRingBeamLayout}
+  rightSideRingBeamLayout={hippedGeom?.rightSideRingBeamLayout}
+
+  leftBoundaryType={hippedGeom?.leftBoundaryType}
+  rightBoundaryType={hippedGeom?.rightBoundaryType}
+
+  leftWall={leftWall}
+  rightWall={rightWall}
+/>
+) : leanToPlan;
+const hasVentPreview = roofStyle === "hippedLeanTo"
+  ? hippedDesignErrors.length === 0 && hippedVentLayout.openings.length > 0
+  : roofStyle === "leanTo" && ventLayout.openings.length > 0;
     
   return (
     <div className="min-h-screen" style={{ fontFamily: "Inter, system-ui, Arial" }}>
@@ -1942,22 +2041,6 @@ onChange={(e) => {
     style={inputStyle}
   />
 </label>
-{roofStyle==='hippedLeanTo'&&<HippedLeanToVentOptions geometry={hippedGeom} byFacet={hippedVentQuantities} layout={hippedVentLayout} pricing={ventPricing}
- onChange={quantities=>{
-  setHippedVentQuantities(quantities);
-  const stored=JSON.parse(localStorage.getItem('leanToInputs')||'{}');
-  localStorage.setItem('leanToInputs',JSON.stringify({...stored,hippedVentQuantities:quantities}));
- }}/>}
-{roofStyle==='leanTo'&&<RoofVentOptions quantities={roofVentQuantities} pricing={ventPricing}
- layout={ventLayout} canMove={canMoveVent}
- onPosition={(id,centre)=>{
-  const settings=proposedVentCentre(id,centre);
-  const {error}=layoutWithVentSettings(settings);
-  if(!error)storeRoofVents(roofVentQuantities,settings);
-  return error;
- }}
- onCentre={()=>storeRoofVents(roofVentQuantities,{})}
- onChange={quantities=>storeRoofVents(quantities,{})}/>}
 {roofStyle!=="hippedLeanTo"&&<SoffitRequirementControl mode={Number(eavesOverhangMM)===0?'none':'automatic'} allowSideRestriction={false} onModeChange={mode=>{const value=mode==='none'?0:150;setEavesOverhang(value);persist({soffit_mm:value});}} style={inputStyle}/>}
  {roofStyle!=="hippedLeanTo"&&Number(eavesOverhangMM)===0&&<p>No front soffit requested; compulsory fascia clearance remains. Optional side overhangs are separate.</p>}
  {/* Gutter style + colour */}
@@ -2092,7 +2175,9 @@ onChange={(e) => {
       gap: 10,
       gridColumn: "1 / -1",
       gridTemplateColumns:
-        isMobile ? "1fr" : "1fr 1fr",
+        roofStyle === "leanTo"
+          ? "repeat(auto-fit, minmax(min(100%, 180px), 1fr))"
+          : isMobile ? "1fr" : "1fr 1fr",
     }}
   >
     {/* LEFT SIDE */}
@@ -2220,6 +2305,18 @@ onChange={(e) => {
         </label>
       )}
     </div>
+    {roofStyle === "leanTo" && (
+      <RoofVentOptions
+        quantities={roofVentQuantities}
+        pricing={ventPricing}
+        layout={ventLayout}
+        inputStyle={inputStyle}
+        buttonStyle={primaryBtn}
+        onPosition={positionVent}
+        onCentre={() => storeRoofVents(roofVentQuantities, {})}
+        onChange={quantities => storeRoofVents(quantities, {})}
+      />
+    )}
   </div>
 )}
 {roofStyle === "hippedLeanTo" && (
@@ -2269,6 +2366,18 @@ setRequestedRightSidePitchDeg={
     leftHipPitchTooLow={leftHipPitchTooLow}
     rightHipPitchTooLow={rightHipPitchTooLow}
     persist={persist}
+    ventOptions={
+      <HippedLeanToVentOptions
+        geometry={hippedGeom}
+        byFacet={hippedVentQuantities}
+        layout={hippedVentLayout}
+        pricing={ventPricing}
+        inputStyle={inputStyle}
+        buttonStyle={primaryBtn}
+        onChange={storeHippedVents}
+        onPosition={positionHippedFrontVent}
+      />
+    }
       />
   </div>
 )}
@@ -2476,91 +2585,19 @@ title={
         {coveringPricingError && <p role="status">{coveringPricingError}</p>}
         {isCentralBoss && !centralPricingReady && <p role="status">{summaryMaterials.centralTrussCosts?.errors?.join(' ') || 'Complete the central-boss design before quoting.'}</p>}
         {showDesignError && <p role="alert" style={{color:"#b91c1c"}}>{hippedDesignErrors.join(" ")}</p>}
-        {showQuote && !ventPricing.error && !coveringPricingError && summaryMaterials.leanToRafterLayout?.valid!==false&&hippedGeom?.manualRafterLayout?.valid!==false && hippedDesignErrors.length === 0 && (!isCentralBoss || centralPricingReady) && (
+        {!showQuoteResult && hasVentPreview && (
+          <div style={{ ...card, marginTop: 16 }}>
+            <h2 style={h2}>Plan preview</h2>
+            {designPlan}
+          </div>
+        )}
+        {showQuoteResult && (
           <div id="quote-result" style={{ marginTop: 16, display: "grid", gap: 14 }}>
             {/* Plan preview */}
             <div style={card}>
               <h2 style={h2}>Plan preview</h2>
               <div style={{ border: "1px solid #e5e7eb", borderRadius: 8, padding: 12 }}>
-                {roofStyle === "hippedLeanTo" ? (
-  <PlanDiagramHippedLeanTo
-  roofVentOpenings={hippedVentLayout.openings}
-  isAdmin={isAdmin}
-  bossArrangement={bossArrangement}
-  iw={num(widthMM)}
-  ip={num(projMM)}
-
-  leftHipWidth={
-  isCentralBoss ? num(widthMM)/2 : hippedGeom?.leftPitchDerivedHipWidthMM ??
-  num(leftHipWidthMM, 1000)
-}
-
-rightHipWidth={
-  isCentralBoss ? num(widthMM)/2 : hippedGeom?.rightPitchDerivedHipWidthMM ??
-  num(rightHipWidthMM, 1000)
-}
-
-frontRafterLayout={
-  hippedGeom?.frontRafterLayoutV2
-}
-
-  hippedSides={activeHippedSides}
-  pitchDeg={num(pitchDeg, 15)}
-
-  leftSidePitchDeg={isCentralBoss ? centralDesign?.sidePitchDeg : hippedGeom?.leftSidePitchDeg}
-  rightSidePitchDeg={isCentralBoss ? centralDesign?.sidePitchDeg : hippedGeom?.rightSidePitchDeg}
-  soffitDepthMM={num(eavesOverhangMM)}
-  rafterSpacing={num(m.rafter_spacing_mm ?? 665)}
-  firstCentre={num(m.rafter_first_center_mm ?? 690)}
-  tileSystem={tileSystem}
-
-  externalWidthMM={displayExtWidthMM}
-  externalProjectionMM={displayExtProjectionMM}
-
-  leftExternalAllowanceMM={isCentralBoss ? (displayExtWidthMM-num(widthMM))/2 : hippedGeom?.leftExternalAllowanceMM}
-  rightExternalAllowanceMM={isCentralBoss ? (displayExtWidthMM-num(widthMM))/2 : hippedGeom?.rightExternalAllowanceMM}
-
-  leftSideRingBeamLayout={hippedGeom?.leftSideRingBeamLayout}
-  rightSideRingBeamLayout={hippedGeom?.rightSideRingBeamLayout}
-
-  leftBoundaryType={hippedGeom?.leftBoundaryType}
-  rightBoundaryType={hippedGeom?.rightBoundaryType}
-
-  leftWall={leftWall}
-  rightWall={rightWall}
-/>
-) : (
-  <PlanDiagramLeanTo
-  roofVentLayout={ventLayout}
-  rafterPositionsMM={leanToRafterPositionsMM}
-  iw={num(widthMM)}
-  ip={num(projMM)}
-
-  sft={num(m.side_frame_thickness_mm ?? 70)}
-
-  leftSupportDepthMM={
-    num(leftSupportDepthMM, 70)
-  }
-
-  rightSupportDepthMM={
-    num(rightSupportDepthMM, 70)
-  }
-
-  lip={num(m.fascia_lip_mm ?? 25)}
-    soffit={num(eavesOverhangMM)}
-    frameOn={num(m.frame_on_mm ?? 70)}
-    leftOH={num(leftOverhangMM, 0)}
-    rightOH={num(rightOverhangMM, 0)}
-    leftWall={leftWall}
-    rightWall={rightWall}
-    rafterSpacing={num(m.rafter_spacing_mm ?? 665)}
-    firstCentre={num(m.rafter_first_center_mm ?? 690)}
-    pitchDeg={num(pitchDeg, 15)}
-    outlet={gutterOutlet}
-    gutterColor={gutterColor}
-    
-  />
-)}
+                {designPlan}
               </div>
 
               <div style={{ marginTop: 10, color: "#444", display: "grid", gap: 4 }}>

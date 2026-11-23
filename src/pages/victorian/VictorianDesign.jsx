@@ -1,3 +1,4 @@
+import RoofVentOptions from '../../components/RoofVentOptions';
 import MetrotileCarriageField from '../../components/MetrotileCarriageField';
 import CustomerPicker from '../../components/CustomerPicker';
 import FrameThicknessEditor from '../../components/FrameThicknessEditor';
@@ -37,6 +38,24 @@ export function VictorianDesignContent({five=false}={}){
  useEffect(()=>{let alive=true;const load=async()=>{const rows=await getCustomers();if(alive)setCustomers(Array.isArray(rows)?rows:[]);};const refresh=()=>setMaterials(getMaterials());load();window.addEventListener('materials_updated',refresh);window.addEventListener('quoteapp_customers_updated',load);return()=>{alive=false;request.current++;window.removeEventListener('materials_updated',refresh);window.removeEventListener('quoteapp_customers_updated',load);};},[]);
  const update=(name,value)=>{if(name==='deliveryPostcode'){request.current++;setBusy(false);setMessage('');}setInputs(old=>updateInputs(old,name,value));};
  const g=geometryBuilder({inputs,materials}),customer=customers.find(c=>c.id===inputs.selectedCustomerId)||(!admin&&getCurrentCustomer()?.id===inputs.selectedCustomerId?getCurrentCustomer():null);
+ const [ventFacet,setVentFacet]=useState('');
+ const ventQuantities=inputs.victorianVentQuantities??{};
+ const facetOptions=new Map((g.facets??[]).map(facet=>[facet.id,facet.label]));
+ for(const id of Object.keys(ventQuantities))if(!facetOptions.has(id))facetOptions.set(id,id);
+ const activeVentFacet=facetOptions.has(ventFacet)?ventFacet:'';
+ const ventSelection=ventQuantities[activeVentFacet]??{};
+ const moveVent=(id,centre)=>setInputs(old=>{
+  const current=geometryBuilder({inputs:old,materials});
+  const vent=current.vents?.openings.find(item=>item.moveId===id);
+  if(!vent||centre==null||![vent.previousCentre,vent.nextCentre].includes(centre))return old;
+  const centres=Object.fromEntries(current.vents.openings.map(item=>[item.moveId,item.moveId===id?centre:item.centre]));
+  const frontPositions={...old.victorianFacetPositionsMM};
+  delete frontPositions[vent.facetId];
+  const next={...old,victorianVentCentres:centres,...(vent.side
+   ?{victorianRearTrussPositionsMM:undefined}:{victorianFacetPositionsMM:frontPositions})};
+  const checked=geometryBuilder({inputs:next,materials});
+  return checked.valid&&checked.vents.openings.some(item=>item.moveId===id&&item.centre===centre)?next:old;
+ });
  const q=quotationBuilder({inputs,materials,customer,labourConfig:getLabourPricingConfig(),deliveryConfig:getDeliveryPricingConfig(),markupConfig:getMarkupPricingConfig()});
  const lookup=async()=>{
   const code=String(inputs.deliveryPostcode||'').trim();if(!code){setMessage('Enter a delivery postcode first.');return;}
@@ -91,7 +110,28 @@ export function VictorianDesignContent({five=false}={}){
  {inputs.sideSoffitMode==='specified'&&field('Required side soffit (mm)','specifiedSideSoffitMM','number','e.g. 80')}
  {inputs.sideSoffitMode==='automatic'&&inputs.soffitMode==='specified'&&<p style={{fontSize:12}}>Saved/custom soffit: specified site envelope.</p>}</div>
  {admin&&<p><label style={{display:'flex',alignItems:'center',gap:8}}><input type="checkbox" disabled style={{display:'inline',width:'auto'}}/> Adjust front pitch (admin) · pending</label></p>}
- <p style={{fontSize:12,color:'#555'}}>{five?(g.customFacetGeometry?'5-facet Victorian · best-fit survey applied.':'5-facet Victorian · standard150° corners.')+' Six hips at the boss; additional front supports are jack rafters. Both side soffits use the same requirement;':(g.customFacetGeometry?'3-facet Victorian · custom facet geometry applied. Both side soffits use the same requirement;':'3-facet Victorian · standard135° corners. Both side soffits use the same requirement;')} Standard corners use equal facet pitches; best-fit surveys calculate individual facet pitches.</p></section>
+ <p style={{fontSize:12,color:'#555'}}>{five?(g.customFacetGeometry?'5-facet Victorian · best-fit survey applied.':'5-facet Victorian · standard150° corners.')+' Six hips at the boss; additional front supports are jack rafters. Both side soffits use the same requirement;':(g.customFacetGeometry?'3-facet Victorian · custom facet geometry applied. Both side soffits use the same requirement;':'3-facet Victorian · standard135° corners. Both side soffits use the same requirement;')} Standard corners use equal facet pitches; best-fit surveys calculate individual facet pitches.</p><fieldset style={{margin:'14px 0 0',minWidth:0,border:'1px solid #d1d5db',borderRadius:8,padding:12,background:'#fff'}}>
+  <legend>Roof vents</legend>
+  <label style={{display:'block',maxWidth:280}}>Facet
+   <select value={activeVentFacet} onChange={e=>setVentFacet(e.target.value)} style={fieldStyle}>
+    <option value="">{g.valid?'Select a facet':'Enter the roof dimensions to select a facet'}</option>
+    {[...facetOptions].map(([id,label])=><option key={id} value={id}>{label}</option>)}
+   </select>
+  </label>
+  {activeVentFacet&&<div style={{marginTop:10}}>
+   <RoofVentOptions key={activeVentFacet} legend={facetOptions.get(activeVentFacet)}
+    quantities={ventSelection} pricing={{count:Object.values(ventSelection).reduce((sum,n)=>sum+Number(n),0)}} showPrice={false}
+    allowAdd={g.valid&&g.facets.some(f=>f.id===activeVentFacet)}
+    inputStyle={fieldStyle} buttonStyle={{padding:'8px 14px',border:'1px solid #0284c7',borderRadius:8,background:'#0284c7',color:'#fff',fontWeight:600}}
+    onChange={quantities=>setInputs(old=>{
+     const next={...old.victorianVentQuantities};
+     if(Object.keys(quantities).length)next[activeVentFacet]=quantities;
+     else delete next[activeVentFacet];
+     return {...old,victorianVentQuantities:next};
+    })}/>
+  </div>}
+  {q.ventPricing?.count>0&&<p>{q.ventPricing.specification} · £{q.ventPricing.net.toFixed(2)} ex VAT</p>}
+ </fieldset></section>
  {field('Delivery postcode','deliveryPostcode','text')}{field('Customer reference','customerReference','text','e.g. SMITH')}
  </div><div style={{marginTop:12}}>
 
@@ -104,7 +144,11 @@ export function VictorianDesignContent({five=false}={}){
  {admin&&<VictorianFacetGeometryEditor five={five} key={JSON.stringify([inputs.widthMM,inputs.projMM,inputs.victorianFacetGeometry])} inputs={inputs} materials={materials} onChange={patch=>setInputs(old=>({...old,...patch}))}/>}
  {admin&&<VictorianRafterPositionEditor five={five} inputs={inputs} materials={materials} admin={admin} onChange={patch=>setInputs(old=>({...old,...patch}))}/>}
  {g.valid&&g.soffitNote&&<p role="status">{g.soffitNote}</p>}
- {inputs.quoteDisplayed&&<div ref={result}>{g.valid?<GableQuoteResults inputs={inputs} geometry={g} materials={materials} customers={customer?[customer]:[]} quotationBuilder={quotationBuilder} Plan={VictorianCustomerPlan} outletText="one outlet"/>:<p role="alert">{g.errors.join(' ')}</p>}</div>}
+ {!inputs.quoteDisplayed&&g.valid&&(g.vents.openings.length>0||g.vents.unplaced.length>0)&&
+  <section className="vd-card" style={{marginTop:16}}><h2>Plan preview</h2>
+   <VictorianCustomerPlan geometry={g} onMoveVent={moveVent}/>
+  </section>}
+ {inputs.quoteDisplayed&&<div ref={result}>{g.valid?<GableQuoteResults inputs={inputs} geometry={g} materials={materials} customers={customer?[customer]:[]} quotationBuilder={quotationBuilder} Plan={VictorianCustomerPlan} onMoveVent={moveVent} outletText="one outlet"/>:<p role="alert">{g.errors.join(' ')}</p>}</div>}
  <style>{`.vd{max-width:1100px;margin:0 auto;padding:16px;font:14px Inter,system-ui,Arial;color:#111827}.vd h1{font-size:24px;font-weight:700;margin:12px 0 8px}.vd h2{font-size:18px}.vd-card{background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:12px}.vd-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}.vd-grid label{min-width:0}.vd-grid input,.vd-grid select{display:block}.vd-specific{grid-column:1/-1;background:#f8fafc;border:1px solid #e5e7eb;border-radius:8px;padding:12px;margin:16px 0 0}.vd-specific h2{font-size:18px;font-weight:600;margin:0 0 8px}.vd-specific p{margin-bottom:0}.vd-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:14px}.vd-actions button{padding:10px 14px;border-radius:10px;border:1px solid #0ea5e9;background:#0284c7;color:white;font-weight:600;width:100%;cursor:pointer}.vd-actions button:nth-child(2){background:#10b981;border-color:#10b981}.vd-actions button:nth-child(3){background:#64748b;border-color:#64748b}.vd-actions button:disabled{opacity:.5;cursor:default}.vd svg{display:block;width:100%;max-height:800px}.vd details button{margin:8px 8px 8px 0;padding:7px 10px}@media(max-width:600px){.vd-grid{grid-template-columns:1fr 1fr;gap:8px}}`}</style>
  </main></>;
 }

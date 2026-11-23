@@ -35,6 +35,7 @@ export default function PlanDiagramHippedLeanTo({
   rightWall,
   separateOutlineStrokes = false,
   roofVentOpenings = [],
+  onMoveFrontVent,
 }) {
   const geom = calculateHippedLeanToGeometry({
     bossArrangement,
@@ -625,6 +626,34 @@ const extBack = yBack;
   {round(pitchDeg, 1)}°
 </text>
 
+      {onMoveFrontVent && roofVentOpenings
+        .filter(vent => vent.facet === 'front' && vent.centreMM != null)
+        .map((vent, index) => {
+          const left = Math.min(...vent.corners.map(([u]) => x(u)));
+          const right = Math.max(...vent.corners.map(([u]) => x(u)));
+          const centreY = yBack + vent.corners.reduce((sum, [, v]) => sum + v, 0) / vent.corners.length * scale;
+          const size = Math.min(34, (right - left) * 0.45);
+          return <g key={vent.id}>
+            {[
+              { direction: 'left', centre: vent.previousCentreMM, buttonX: left + 1, glyph: '‹' },
+              { direction: 'right', centre: vent.nextCentreMM, buttonX: right - size - 1, glyph: '›' },
+            ].map(({ direction, centre, buttonX, glyph }) => {
+              const label = `Move front vent ${index + 1} ${direction}`;
+              const disabled = centre == null;
+              return <foreignObject key={direction} x={buttonX} y={centreY - size / 2} width={size} height={size}>
+                <button type="button" aria-label={label} title={label} disabled={disabled}
+                  onClick={() => onMoveFrontVent(index, centre)}
+                  style={{
+                    display: 'block', width: '100%', height: '100%', padding: 0, borderRadius: 6,
+                    border: '1px solid #0ea5e9', background: disabled ? '#e2e8f0' : '#0284c7',
+                    color: disabled ? '#475569' : '#fff', fontSize: Math.min(22, size * 0.65),
+                    fontWeight: 600, cursor: disabled ? 'default' : 'pointer',
+                  }}
+                >{glyph}</button>
+              </foreignObject>;
+            })}
+          </g>;
+        })}
     </svg>
   );
 }

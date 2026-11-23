@@ -1,3 +1,4 @@
+import QuotationOutline from '../../components/QuotationOutline';
 import React from 'react';
 import {victorianFrameExtension} from '../../lib/geometry/victorianSurfaceAreas';
 const mm=v=>Number(v).toFixed(1).replace(/\.0$/,'');
@@ -16,7 +17,7 @@ export function victorianPlanSetout(g){
 
 export default function VictorianManufacturePlan({geometry:g}){
  const minX=Math.min(...g.externalOutline.map(p=>p.xMM)),height=Math.min(650,Math.max(320,g.externalProjectionMM*600/g.externalWidthMM)),scale=Math.min(600/g.externalWidthMM,height/g.externalProjectionMM),W=g.externalWidthMM*scale,H=g.externalProjectionMM*scale,L=(1000-W)/2,T=120,svgHeight=T+H+230;
- const map=p=>({x:L+(p.xMM-minX)*scale,y:T+p.yMM*scale}),poly=points=>points.map(p=>{const q=map(p);return `${q.x},${q.y}`;}).join(' '),setout=victorianPlanSetout(g);
+ const map=p=>({x:L+(p.xMM-minX)*scale,y:T+p.yMM*scale}),poly=points=>points.map(p=>{const q=map(p);return [q.x,q.y];}),setout=victorianPlanSetout(g);
  const text=(x,y,value,fill='#111827',size=17,anchor='middle',angle=0)=><text x={x} y={y} textAnchor={anchor} fontSize={size} fill={fill} transform={angle?`rotate(${angle} ${x} ${y})`:undefined} paintOrder="stroke" stroke="white" strokeWidth="2">{value}</text>;
  const line=(a,b,colour='#111827',width=2.5)=>{const x=map(a),y=map(b);return <line x1={x.x} y1={x.y} x2={y.x} y2={y.y} stroke={colour} strokeWidth={width}/>;};
  const arrow=(x1,y1,x2,y2,value,vertical=false)=><g><line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#64748b" markerStart="url(#vic-book-arrow)" markerEnd="url(#vic-book-arrow)"/>{text(vertical?x1-12:(x1+x2)/2,vertical?(y1+y2)/2:y1-9,value,'#111827',20,'middle',vertical?-90:0)}</g>;
@@ -28,8 +29,8 @@ export default function VictorianManufacturePlan({geometry:g}){
  return <svg viewBox={`0 0 1000 ${svgHeight}`} role="img" aria-label="Victorian manufacturing setting-out plan" style={{fontFamily:'Arial,sans-serif'}}>
   <defs><marker id="vic-book-arrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M1 1 L9 5 L1 9" fill="none" stroke="#64748b"/></marker></defs>
   {text(500,30,'HOUSE WALL','#111827',20)}
-  <polygon points={poly(g.externalOutline)} fill="#f8fafc" stroke="#94a3b8" strokeWidth="1.5"/>
-  <polygon points={poly(g.internalOutline)} fill="none" stroke="#111827" strokeWidth="2.5"/>
+  <QuotationOutline editable points={poly(g.externalOutline)} fill="#f8fafc" stroke="#94a3b8" strokeWidth="1.5"/>
+  <QuotationOutline editable points={poly(g.internalOutline)} fill="none" stroke="#111827" strokeWidth="2.5"/>
   <line x1={rear.x} y1={rear.y} x2={centre.x} y2={centre.y} stroke="#475569" strokeWidth="1.5" strokeDasharray="8 5"/>
   {g.layout.centresMM.map((y,n)=>{const a=map({xMM:0,yMM:y});return <g key={`truss-${n}`} data-truss-position-mm={y}>{line({xMM:minX,yMM:y},{xMM:minX+g.externalWidthMM,yMM:y},'#2563eb')}{text(a.x+22,a.y-8,`T${n+1}`,'#2563eb',18,'start')}</g>;})}
   {g.hips.map(h=>{const p=at(h.start,h.end,.55),q=at(h.start,h.end,.35);return <g key={h.id}>{line(h.start,trajectoryEnd(h))}{text(p.x,p.y-8,h.id,'#2563eb',18)}{text(q.x,q.y-6,`${mm(h.pitchDeg)}°`,'#dc2626',16)}</g>;})}

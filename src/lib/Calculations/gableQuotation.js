@@ -1,3 +1,5 @@
+import {addRoofVentPricing,calculateRoofVentPricing,roofVentLabel} from './roofVentPricing';
+import {roofVentOptions} from '../glazingOptions';
 import {computeRoofLabour,isSlateCovering,britmetBenchmarkInputs} from './roofLabourPricing';
 import {isAdminUser} from '../userRole';
 import {buildGableSummaryMaterialsModel} from './gableSummaryMaterialsModel';
@@ -17,16 +19,48 @@ export function buildGableQuotation({inputs={},materials={},customer=null,labour
  const distanceMiles=hasPostcode&&distanceReady?Number(inputs.deliveryDistanceMiles):resolveCustomerDeliveryMiles(null,customer);
  const delivery=computeDeliveryPricing(distanceMiles,deliveryConfig);
  const pricing=computePricing(model.materialsCostForPricing,{...materials,profit_pct:markupConfig.profitPct??materials.profit_pct??50},{labourCost:labour.labourCost,deliveryCost:delivery.deliveryCost,...(benchmark?{britmetMaterialsCost:benchmark.materialsCostForPricing}:{}),discountPct:selected==='retail'?0:Number(customer?.discountPct??customer?.discount_pct??0)});
- return {valid:true,ready:model.pricingReady&&customerReady&&distanceReady,model,labour,delivery,pricing,customerReady,distanceReady,postcodeReady:hasPostcode||!requirePostcode,errors:[]};
+ const quotation = {valid:true,ready:model.pricingReady&&customerReady&&distanceReady,model,labour,delivery,pricing,customerReady,distanceReady,postcodeReady:hasPostcode||!requirePostcode,errors:[]};
+ if (roofFamily !== 'gable' || !inputs.gableVentQuantities) return quotation;
+ const {left,right} = inputs.gableVentQuantities;
+ const quantities = {};
+ const specification = [];
+ for (const [label, selection] of [['Left slope',left],['Right slope',right]]) {
+  const descriptions = [];
+  for (const option of roofVentOptions) {
+   const quantity = Number(selection?.[option.code]);
+   if (!Number.isSafeInteger(quantity) || quantity <= 0) continue;
+   quantities[option.code] = (quantities[option.code] ?? 0) + quantity;
+   descriptions.push(`${quantity} × ${roofVentLabel(option)}`);
+  }
+  if (descriptions.length) specification.push(`${label} — ${descriptions.join(', ')}`);
+ }
+ const vents = calculateRoofVentPricing(quantities, materials, model.audits.geometry.pitchDeg);
+ if (!vents.count) return quotation;
+ const ventPricing = {...vents,specification:specification.join('; ')};
+ if (vents.error) return {...quotation,valid:false,ready:false,ventPricing,errors:[vents.error]};
+ return {...quotation,ventPricing,pricing:addRoofVentPricing(pricing,vents)};
 }
 export function buildGableQuoteRecord({inputs,materials,quotation:q,customer,quoteNumber,family='gable'}) {
  if(!q?.ready)throw new Error('Complete material prices, customer and delivery distance are required before saving.');
  const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  const rounded=Object.fromEntries(Object.entries(q.pricing).map(([k,v])=>[k,typeof v==='number'?Number(v.toFixed(2)):v]));
- return {quote_number:quoteNumber,manual_reference:inputs.customerReference||'',customer_id:uuid.test(customer?.id||'')?customer.id:null,customer_name:customer?.name||'Retail',roof_style:family,status:'quote',
+ const record = {quote_number:quoteNumber,manual_reference:inputs.customerReference||'',customer_id:uuid.test(customer?.id||'')?customer.id:null,customer_name:customer?.name||'Retail',roof_style:family,status:'quote',
   inputs_json:{...inputs,roofStyle:family,quoteRef:inputs.customerReference||'',[family+'PricingSnapshot']:{labourDays:q.labour.days,discountPct:q.pricing.discountPct,deliveryMiles:q.delivery.oneWayMiles}},
   pricing_json:{...rounded,materialSections:q.model.pricingSections,labourDays:q.labour.days,deliveryDistanceMiles:q.delivery.oneWayMiles,
    summary:{internalWidthMM:Number(inputs.widthMM),internalProjectionMM:Number(inputs.projMM),pitchDeg:q.model.audits.geometry.pitchDeg,extWidthMM:q.model.audits.geometry.externalWidthMM,extProjectionMM:q.model.audits.geometry.externalProjectionMM,installedWeightKg:q.model.installedWeightKg,net:rounded.net,gross:rounded.gross}},
   materials_snapshot_json:materials};
+ if (family === 'gable') {
+  const vents = q.ventPricing;
+  if (vents?.count) {
+   record.inputs_json.roofWindowVents = vents.count;
+   record.inputs_json.ventSpec = vents.specification;
+   record.pricing_json.roofVents = vents;
+   record.pricing_json.materialSections = {...record.pricing_json.materialSections,glazing:vents.cost};
+  } else if (inputs.gableVentQuantities) {
+   delete record.inputs_json.roofWindowVents;
+   delete record.inputs_json.ventSpec;
+  }
+ }
+ return record;
 }
 export const isGableQuote=record=>String(record?.inputs_json?.roofStyle||record?.roof_style||'').toLowerCase()==='gable';

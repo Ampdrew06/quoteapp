@@ -1,3 +1,4 @@
+import DoubleEdwardianBookDrawings from './DoubleEdwardianBookDrawings';
 import {manufactureFrontSupply} from '../documents/documentSupplyNotes';
 import {doubleEdwardianTileLabels} from '../../lib/doubleEdwardianTileOptions';
 import DoubleEdwardianValleyReview from './DoubleEdwardianValleyReview';
@@ -142,13 +143,6 @@ function WorkshopContent({page,model,inputs,customers}){
  </>;
  const memberReview=buildDoubleEdwardianMemberReview(g,memberLengths);
  const rearHips=memberReview.filter(row=>row.kind==='Hip'&&row.lowerEnd==='Valley plate long point');
- const scheduledMembers=memberReview.map(row=>{
-  const standardTruss=row.kind==='Rafter / truss leg'&&row.lowerEnd==='Open eaves';
-  const valleyRafter=(row.kind==='Jack rafter'||row.kind==='Boss rafter')&&row.lowerEnd==='Valley plate face';
-  const rearHip=row.kind==='Hip'&&row.lowerEnd==='Valley plate long point';
-  const reviewed=standardTruss||valleyRafter||rearHip;
-  return [row.id,row.kind,row.lowerEnd,reviewed&&Number.isFinite(row.reviewLengthMM)?number(row.reviewLengthMM):'Pending'];
- });
  const record=readActiveDesignRecord('double-edwardian');
  const customerId=inputs.selectedCustomerId||record?.customer_id;
  const customer=customers.find(row=>String(row.id)===String(customerId));
@@ -195,12 +189,9 @@ function WorkshopContent({page,model,inputs,customers}){
   }}
   facets={facets}
  >
-  <DoubleEdwardianPlan geometry={g} valleyFinish={inputs.valleyFinish}/>
+  <DoubleEdwardianPlan separateOutlineStrokes geometry={g} valleyFinish={inputs.valleyFinish}/>
  </ManufacturePlanPage>
- {sheet('Member schedule — review',<>
- <p>Lengths run along the top edge of the sloping timber. For rear hips, measure along the long edge to the long point at the valley plate face.</p>
- <Table head={['Member','Type','Lower end','Reviewed length (mm)']} rows={scheduledMembers}/>
- </>)}
+ <DoubleEdwardianBookDrawings audits={model.audits}/>
  {sheet('Valley plate — seating and end profiles',<ValleyPlateSeating geometry={g}/>)}
  {sheet('Rear hip — square upper cut to valley long point',<>
  <p><strong>Reference dimensions only.</strong> The sketches show the left and right cuts in plan. Each dimension is measured along the long edge of the sloping timber, from the square upper cut to the long point at the valley plate face.</p>

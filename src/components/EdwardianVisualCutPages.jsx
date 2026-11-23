@@ -4,12 +4,13 @@ import {LayerDrawing} from './ManufacturingRingBeamDrawing';
 
 const mm=n=>Number(n).toFixed(1).replace(/\.0$/,'');
 function Card({title,points,pitch}) {return <div className="ev-card"><h3>{title}</h3><WorkshopShape points={points} title={title} showAngles={pitch==null} cutPitch={pitch}/></div>;}
-export function EdwardianTrussCutPage({schedule:s,assembly}) {
+export function EdwardianTrussCutPage({schedule:s,assembly,note,memberDetail}) {
   const t=s.truss,members=t.members;
   const same=members.length===2&&Math.abs(Math.max(...members[0].points.map(p=>p.xMM))-Math.min(...members[0].points.map(p=>p.xMM))-(Math.max(...members[1].points.map(p=>p.xMM))-Math.min(...members[1].points.map(p=>p.xMM))))<0.01;
   return <section className="em-page ev-truss"><h2>Truss manufacture</h2>
+    {note&&<p>{note}</p>}
     <div className="ev-assembly">{assembly}</div>
-    <div className="ev-member">{same?<Card title={`Truss Members × ${s.counts.trusses*2}`} points={members[0].points} pitch={s.geometry.pitchDeg}/>:members.map(m=><Card key={m.side} title={`${m.side} truss members × ${s.counts.trusses}`} points={m.points} pitch={s.geometry.pitchDeg}/>)}</div>
+    <div className="ev-member">{memberDetail??(same?<Card title={`Truss Members × ${s.counts.trusses*2}`} points={members[0].points} pitch={s.geometry.pitchDeg}/>:members.map(m=><Card key={m.side} title={`${m.side} truss members × ${s.counts.trusses}`} points={m.points} pitch={s.geometry.pitchDeg}/>))}</div>
     <div className="ev-joints"><Card title={`18mm chevrons × ${s.counts.chevrons}`} points={t.chevron.points}/><Card title={`9mm gussets × ${s.counts.gussets}`} points={t.gusset.points}/><Card title={`45mm closures × ${s.counts.closures}`} points={t.closure.points}/></div>
     <style>{`.ev-truss{height:279mm;break-inside:avoid}.ev-assembly svg{height:68mm!important}.ev-card{border:1px solid #cbd5e1;border-radius:6px;padding:6px;break-inside:avoid}.ev-card h3{font-size:12px;margin:0 0 2px}.ev-member{display:flex;gap:8px;margin:8px 0}.ev-member>.ev-card{flex:1;min-width:0}.ev-member svg{height:44mm!important}.ev-joints{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.ev-joints svg{height:48mm!important}.ev-joints>.ev-card:last-child{grid-column:1/-1}.ev-joints>.ev-card:last-child svg{height:32mm!important}`}</style>
   </section>;
@@ -40,11 +41,12 @@ function Upstands({beams,bays}) {
     </g>;})}
   </svg>)}</div>;
 }
-export function EdwardianRingBeamCutPages({beams=[],layerLabels={}}) {
+export function EdwardianRingBeamCutPages({beams=[],layerLabels={},note}) {
   return <>{groupEdwardianRingBeams(beams).flatMap(group=>{
     const base=group[0],all=base.bays.map((bay,index)=>({bay,index})),chunks=[all.slice(0,8)];
     for(let n=8;n<all.length;n+=16)chunks.push(all.slice(n,n+16));
     return chunks.map((bays,n)=><section key={`${base.manufactureRef}-${n}`} className="em-page ev-ringbeam"><h2>{group.map(b=>b.manufactureRef).join(' & ')} · Ring-beam{n?' — upstands continued':` × ${group.length}`}</h2>
+      {note&&<p>{note}</p>}
       {base.cuts.jointMethod&&<p style={{fontSize:12,margin:'4px 0'}}>Joint method: {base.cuts.jointMethod==='calculated'?'Calculated common joint':'Standard mitre + perimeter trim — see secondary trim list'}</p>}
       {!n&&<div className="ev-layers">{[['30×95 PSE','pse30x90'],['9mm ply base','ply9Base'],['25×50 outer lath','outerLath25x50']].map(([label,key])=><LayerDrawing key={key} label={layerLabels[key]??label} profile={base.cuts.continuous[key]} markerId=""/>)}</div>}
       <h3>9mm ply upstands{base.cuts.upstandArrangement==='vertical'?' · vertical · 210mm cut (195 visible + 15 groove)':''}</h3><Upstands beams={group} bays={bays}/>

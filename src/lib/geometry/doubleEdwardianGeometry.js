@@ -19,6 +19,6 @@ export function buildDoubleEdwardianGeometry(inputs={}){
  const facets=[{name:'Rear / valley',lengthMM:w,vertices:[corners[0],corners[1],w>=p?b:a,a]},{name:'Right',lengthMM:p,vertices:[corners[1],corners[2],b,w>=p?b:a]},{name:'Front',lengthMM:w,vertices:[corners[2],corners[3],w>=p?a:b,b]},{name:'Left',lengthMM:p,vertices:[corners[3],corners[0],a,w>=p?a:b]}];
  const extension=frame+soffit;
  const geometry={valid:true,frameMM:frame,widthMM:w,projectionMM:p,pitchDeg:pitch,soffitMM:soffit,plateThicknessMM:plate,externalWidthMM:w+2*extension,externalProjectionMM:p+extension,extensionMM:extension,ridge:[a,b],ridgeLengthMM:Math.abs(w-p),ridgeOrientation:w===p?'Point apex':w>p?'Parallel to front / rear':'Parallel to sides',riseMM:d*Math.tan(pitch*Math.PI/180),corners,hips:corners.map((c,i)=>[c,ridgeForCorner[i]]),facets};
- const layout=buildDoubleEdwardianMembers(geometry,inputs.memberPositionsMM||{});
+ const layout=buildDoubleEdwardianMembers(geometry,inputs.memberPositionsMM||{},inputs.doubleEdwardianVentQuantities,inputs.doubleEdwardianVentCentres);
  return {...geometry,layout,valid:layout.valid,error:layout.errors.join(' ')};
 }

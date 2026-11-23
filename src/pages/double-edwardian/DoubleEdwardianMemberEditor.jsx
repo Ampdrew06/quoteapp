@@ -9,6 +9,11 @@ export default function DoubleEdwardianMemberEditor({inputs,geometry:g,onChange}
  delete positions[selected];
  const automatic=group?.manual?buildDoubleEdwardianGeometry({...inputs,memberPositionsMM:{}}).layout?.groups.find(f=>f.id===selected):group;
  const apply=centres=>{
+  if(centres!==null&&g.layout.ventOpenings?.some(vent=>{
+   if(vent.facetId!==selected)return false;
+   const [left,right]=[...vent.supportCentresMM].sort((a,b)=>a-b);
+   return !centres.some(p=>Math.abs(p-left)<0.01)||!centres.some(p=>Math.abs(p-right)<0.01)||centres.some(p=>p>left+0.01&&p<right-0.01);
+  })){setError('Keep the vent supports in place and leave the opening clear.');return false;}
   const next={...positions};
   if(centres!==null)next[selected]=centres.filter(n=>!group.lockedCentresMM.includes(n));
   const candidate=buildDoubleEdwardianGeometry({...inputs,memberPositionsMM:next});
@@ -28,7 +33,7 @@ export default function DoubleEdwardianMemberEditor({inputs,geometry:g,onChange}
  {group&&<RafterPositionEditor key={group.id+':'+group.length+':'+g.ridgeLengthMM} admin widthMM={group.length} positions={group.centresMM} automaticPositions={automatic?.centresMM??group.centresMM}
   facetLabel={group.name} showFacetSelector={false}
   boundaryStartLabel="Start hip — locked" boundaryEndLabel="End hip — locked"
-  lockedCentresMM={group.lockedCentresMM} lockedMemberLabel={ridgeFacet?'End truss leg — locked':'Boss rafter — locked'}
+  lockedCentresMM={[...group.lockedCentresMM,...(group.ventSupportCentresMM??[])]} lockedMemberLabel="Ridge or vent support — locked"
   labelMember={labelMember} restoreLabel="Restore automatic spacing" onApply={apply} onRestoreAutomatic={()=>apply(null)}
   extraControls={<p>Centres in mm, {group.origin}. Edit each facet separately.</p>}/>}
  {group&&error&&<p role="alert" style={{color:'#b91c1c'}}>{error}</p>}

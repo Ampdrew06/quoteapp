@@ -11,6 +11,8 @@ const round = (v, dp = 0) => {
 export default function PlanDiagramLeanTo({
   separateOutlineStrokes = false,
   roofVentLayout,
+  canMoveVent,
+  onMoveVent,
   iw, ip,
   sft, lip,
 
@@ -285,14 +287,46 @@ const rightDelta = rightWall
         return null;
       })()}
 
-      {roofVentLayout?.openings.map(opening => {
+      {roofVentLayout?.openings.map((opening, index, openings) => {
         const x = ix + opening.xMM * scale;
         const y = oy + oh - ip_px - soffit * scale + opening.planYMM * scale;
         const width = opening.widthMM * scale;
         const height = opening.planHeightMM * scale;
+        const previous = openings[index - 1];
+        const next = openings[index + 1];
+        const leftGap = previous ? (opening.xMM - previous.xMM - previous.widthMM) * scale : x;
+        const rightGap = next ? (next.xMM - opening.xMM - opening.widthMM) * scale : VB_W - x - width;
+
         return <g key={opening.id} aria-label={`Roof vent ${opening.widthMM} × ${opening.heightMM} mm, ${opening.finish}`}>
           <rect {...{x,y,width,height}} fill="#dbeafe" stroke="#111827" strokeWidth="2" />
           <path d={`M ${x} ${y + height} L ${x + width / 2} ${y} L ${x + width} ${y + height}`} fill="none" stroke="#111827" />
+          {onMoveVent && [-50, 50].map(delta => {
+            const left = delta < 0;
+            const direction = left ? 'left' : 'right';
+            const label = `Move vent ${index + 1} ${direction} 50 mm`;
+            const disabled = !canMoveVent(opening.id, delta);
+            const gap = left ? leftGap : rightGap;
+            // Keep controls apart when neighbouring openings have a narrow gap.
+            const size = gap >= 80 ? 34 : Math.min(34, width * 0.45);
+            const buttonX = gap >= 80
+              ? (left ? x - size - 4 : x + width + 4)
+              : (left ? x + 1 : x + width - size - 1);
+            return <foreignObject key={delta} x={buttonX} y={y + (height - size) / 2} width={size} height={size}>
+              <button
+                type="button"
+                aria-label={label}
+                title={label}
+                disabled={disabled}
+                onClick={() => onMoveVent(opening.id, opening.centreMM + delta)}
+                style={{
+                  display: 'block', width: '100%', height: '100%', padding: 0, borderRadius: 6,
+                  border: '1px solid #0ea5e9', background: disabled ? '#e2e8f0' : '#0284c7',
+                  color: disabled ? '#475569' : '#fff', fontSize: Math.min(22, size * 0.65),
+                  fontWeight: 600, cursor: disabled ? 'default' : 'pointer',
+                }}
+              >{left ? '‹' : '›'}</button>
+            </foreignObject>;
+          })}
         </g>;
       })}
 

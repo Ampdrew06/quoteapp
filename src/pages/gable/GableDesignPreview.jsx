@@ -2,7 +2,7 @@ import FrameThicknessEditor from '../../components/FrameThicknessEditor';
 import GableTrussPositionEditor from '../../components/GableTrussPositionEditor';
 import {tileColoursFor} from '../../lib/tileColours';
 import {clearActiveDesignRecord,readActiveDesignRecord,restoreActiveDesignRecord} from '../../lib/activeDesignRecord';
-import GableQuoteResults from './GableQuoteResults';
+import GableQuoteResults,{GableCustomerPlan} from './GableQuoteResults';
 import GableDesignForm from './GableDesignForm';
 import GablePricingPanel from './GablePricingPanel';
 import React,{useState,useEffect} from 'react';
@@ -44,6 +44,17 @@ export default function GableDesignPreview({mode='preview',fresh=false}={}) {
  const geometry=buildGableGeometry({inputs:resolved,materials});
  const update=(key,value)=>setInputs(old=>({...old,[key]:value,...(key==='pitchDeg'?{maxFinishedHeightMM:''}:{}),...(key==='fasciaColour'?{plasticsColour:value==='White'?'white':'foiled'}:{}),...(key==='tileProductId'?{tileColour:tileColoursFor(value)[0]}:{})}));
  const field=(label,key)=><label style={{display:'grid',gap:5}}>{label}<input type="number" min="0" step="0.1" value={inputs[key]} onChange={e=>update(key,e.target.value)} style={{padding:8,width:'100%',boxSizing:'border-box'}} /></label>;
+ const moveVent=(id,bay)=>{
+  if(!bay)return;
+  const selected=geometry.roofVentPreview.openings.find(vent=>vent.id===id);
+  if(!selected)return;
+  const positions=Object.fromEntries(geometry.roofVentPreview.openings.map(vent=>{
+   const shared=vent.bay.rear===selected.bay.rear&&vent.bay.front===selected.bay.front;
+   const target=shared?bay:vent.bay;
+   return [vent.id,{rear:target.rear,front:target.front}];
+  }));
+  setInputs(old=>({...old,gableVentBayPositions:positions,gableTrussPositionsMM:null}));
+ };
  const g=geometry;
  const audit=buildGableTimberAudit({geometry:g,materials});
  const insulation=buildGableInsulationAudit({geometry:g,timberAudit:audit,materials});
@@ -91,8 +102,14 @@ export default function GableDesignPreview({mode='preview',fresh=false}={}) {
  {design&&g.valid&&<GablePricingPanel inputs={{...resolved,separateSideSoffits:admin&&inputs.separateSideSoffits}} materials={materials} customers={customers} onChange={patch=>setInputs(old=>({...old,...patch}))} />}
  {design&&admin&&<p><Link className="nav-tab" to="/quote/gable/technical">Review Technical audits</Link></p>}
  </>}
- {design&&admin&&<GableTrussPositionEditor geometry={g} inputs={resolved} materials={materials} admin={admin} onApply={positions=>setInputs(old=>({...old,gableTrussPositionsMM:positions}))}/>}
- {design&&!showQuote?null:design&&g.valid?<GableQuoteResults inputs={{...resolved,separateSideSoffits:admin&&inputs.separateSideSoffits}} geometry={g} materials={materials} customers={customers}/>:!g.valid?<p role="status">{g.errors.join(' ')}</p>:<>
+ {design&&admin&&<GableTrussPositionEditor geometry={g} inputs={resolved} materials={materials} admin={admin} onApply={positions=>setInputs(old=>({...old,gableTrussPositionsMM:positions,
+  ...(g.roofVentPreview?.openings.length ? {gableVentBayPositions:Object.fromEntries(
+   g.roofVentPreview.openings.map(({id,bay})=>[id,{rear:bay.rear,front:bay.front}]))} : {})}))}/>}
+ {design&&!showQuote&&g.valid&&(g.roofVentPreview.openings.length>0||g.roofVentPreview.unplaced.length>0)&&
+  <section style={{border:'1px solid #e5e7eb',borderRadius:12,padding:12,marginTop:16}}>
+   <h2>Plan preview</h2><GableCustomerPlan geometry={g} onMoveVent={moveVent}/>
+  </section>}
+ {design&&!showQuote?null:design&&g.valid?<GableQuoteResults inputs={{...resolved,separateSideSoffits:admin&&inputs.separateSideSoffits}} geometry={g} materials={materials} customers={customers} onMoveVent={moveVent}/>:!g.valid?<p role="status">{g.errors.join(' ')}</p>:<>
  {!design&&<p>Covering: {inputs.tileProductId} · plastics: {inputs.plasticsColour} · gutter: {inputs.gutterProfile} · reference: {inputs.customerReference||'—'}</p>}
  <h2>Plan</h2>{!design&&<p><strong>Includes 5mm front soffit clearance—do not add again.</strong> Manufacturing projection: {mm(manufacturingProjection)}mm. Requested external projection remains {mm(g.externalProjectionMM)}mm.</p>}<p>Requested external {mm(g.externalWidthMM)} × {mm(g.externalProjectionMM)}mm · resolved pitch {mm(g.pitchDeg)}° · {g.layout.trussCount} trusses.</p>
  <svg viewBox="0 0 820 590" role="img" aria-label="Gable truss plan" style={{width:'100%',maxHeight:620,background:'#fff',border:'1px solid #94a3b8'}}>

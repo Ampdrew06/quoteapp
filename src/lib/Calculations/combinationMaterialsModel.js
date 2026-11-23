@@ -11,14 +11,21 @@ function framePerimeter(g,offset){
 }
 // Translate the new editor into the established style-specific input contracts.
 // Matching styles run their own complete calculation pipeline, including edits.
-export function combinationReferenceInputs(inputs,family){
- const p=inputs.combinationRafterPositionsMM||{},next={...inputs,ridgeMode:'automatic',frameThicknessMM:Number(inputs.frameThicknessMM??70)};
+export function combinationReferenceInputs(inputs,family,geometry){
+ let p=inputs.combinationRafterPositionsMM||{},next={...inputs,ridgeMode:'automatic',frameThicknessMM:Number(inputs.frameThicknessMM??70)};
+ const rear=geometry?.vents?.rearLocked.length?geometry.layout.centresMM.slice(1,-1):inputs.combinationRearTrussPositionsMM;
+ if(geometry?.vents?.openings.length){
+  p={...p};
+  for(const group of geometry.rafterGroups){
+   if(geometry.vents.lockedByFacet[group.id]?.length)p[group.id]=group.centresMM;
+  }
+ }
  if(family==='edwardian'){
-  next.rearTrussPositionsMM=inputs.combinationRearTrussPositionsMM;
+  next.rearTrussPositionsMM=rear;
   next.sideJackPositionsMM={left:p['facet-1'],right:p['facet-3']};next.frontRafterPositionsMM=p['facet-2'];next.frontRafterSpacingOverride=inputs.combinationSpacingOverride===true;
  }else{
   next.victorianFacetGeometry=combinationVictorianSpecification(inputs.combinationFacetGeometry);
-  next.victorianRearTrussPositionsMM=inputs.combinationRearTrussPositionsMM;
+  next.victorianRearTrussPositionsMM=rear;
   next.victorianSideJackPositionsMM={left:p['facet-1'],right:p['facet-5']};
   next.victorianFacetPositionsMM=Object.fromEntries(['facet-2','facet-3','facet-4'].filter(k=>p[k]!=null).map(k=>[k,p[k]]));
  }
@@ -30,7 +37,7 @@ export function buildCombinationMaterialsModel({inputs={},materials={}}={}){
 
  const options={productId:inputs.tileProductId??'britmetShingle',plasticsColour:inputs.plasticsColour??'white',gutterProfile:inputs.gutterProfile??'square'};
  if(g.leftSide===g.rightSide&&!g.variablePitchPricingValidated){
-  const family=g.leftSide,referenceInputs=combinationReferenceInputs(inputs,family);
+  const family=g.leftSide,referenceInputs=combinationReferenceInputs(inputs,family,g);
   const model=family==='edwardian'?buildEdwardianMaterialsReconciliation({inputs:referenceInputs,materials}):buildVictorianMaterialsReconciliation({geometry:buildVictorianGeometry({inputs:referenceInputs,materials}),materials,...options});
   return {...model,comparisonStyle:family,geometry:g};
  }

@@ -1,3 +1,4 @@
+import QuotationOutline from '../../components/QuotationOutline';
 import {getQuoteSaveError} from '../../lib/quotes';
 import ManufacturingGableTrussPage from '../../components/ManufacturingGableTrussPage';
 import ManufacturingRingBeamDrawing from '../../components/ManufacturingRingBeamDrawing';
@@ -31,8 +32,8 @@ export function GablePlan({schedule:s}) {
  <defs><marker id="gable-dim-arrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 1 1 L 9 5 L 1 9" fill="none" stroke="#334155" strokeWidth="1.5"/></marker></defs>
  <text x={left+W/2} y="32" textAnchor="middle" fontSize="20">HOUSE WALL</text>
  {dim(px(frameX),75,px(frameX+g.widthMM),75,`IW: ${Math.round(g.widthMM)} mm`)}
- <rect x={left} y={top} width={W} height={L} fill="#f8fafc" stroke="#94a3b8" strokeWidth="1.5"/>
- <rect x={px(frameX)} y={top} width={g.widthMM/g.externalWidthMM*W} height={g.projectionMM/g.manufacturingProjectionMM*L} fill="none" stroke="#111827" strokeWidth="3"/>
+ <QuotationOutline editable x={left} y={top} width={W} height={L} fill="#f8fafc" stroke="#94a3b8" strokeWidth="1.5"/>
+ <QuotationOutline editable x={px(frameX)} y={top} width={g.widthMM/g.externalWidthMM*W} height={g.projectionMM/g.manufacturingProjectionMM*L} fill="none" stroke="#111827" strokeWidth="3"/>
  <line x1={px(frameX+g.widthMM/2)} x2={px(frameX+g.widthMM/2)} y1={top} y2={bottom} stroke="#111827" strokeWidth="3" strokeDasharray="10 6"/>
  {s.trusses.map((t,n)=><g key={t.id}><line x1={left} x2={right} y1={py(t.centreMM)} y2={py(t.centreMM)} stroke="#2563eb" strokeWidth="4"/><text x={px(frameX)+24} y={py(t.centreMM)-9} textAnchor="start" fontSize="22" fill="#2563eb" fontWeight="bold">{t.id}</text><text x={right+18} y={py(t.centreMM)+8} fontSize="22" fontWeight="bold">{n===0?'Wall':Math.round(t.centreMM)}</text>{n>0&&<text x={px(frameX)-16} textAnchor="end" y={py((t.centreMM+s.trusses[n-1].centreMM)/2)+8} fontSize="20" fontWeight="400" fill="#111827">{Math.round(g.layout.gapsMM[n-1])}</text>}</g>)}
  {s.bays.map((b,n)=><g key={b.id}><text x={left+40} y={py((s.trusses[n].centreMM+s.trusses[n+1].centreMM)/2)+8} fontSize="20">{b.id}</text><text x={right-40} y={py((s.trusses[n].centreMM+s.trusses[n+1].centreMM)/2)+8} textAnchor="end" fontSize="20">{b.pairedId}</text></g>)}

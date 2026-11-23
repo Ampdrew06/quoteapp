@@ -50,7 +50,16 @@ export function scheduleListPaymentState(entry,today=localDate()){
  const state=paymentState(entry,today);
  return state==='unknown'&&!entry.delivered?'not-due':state;
 }
-export function inScheduleMonth(row,month){return month==='unscheduled'?!validDate(row.data.deliveryDate):validDate(row.data.deliveryDate)&&row.data.deliveryDate.slice(0,7)===month;}
+// Historical spreadsheet imports can retain their source reporting month
+// independently of the actual delivery date used on the calendar.
+export function scheduleReportingDate(entry){
+ const month=entry.historicalImport?.reportingMonth;
+ return /^\d{4}-(0[1-9]|1[0-2])$/.test(month??'') ? `${month}-01` : entry.deliveryDate;
+}
+export function inScheduleMonth(row,month){
+ const date=scheduleReportingDate(row.data);
+ return month==='unscheduled'?!validDate(date):validDate(date)&&date.slice(0,7)===month;
+}
 export const historicalOrderNeedsReview=entry=>!!entry.historicalImport&&entry.status==='On Hold';
 export const countsAsScheduleSale=entry=>!entry.archived&&entry.status!=='Cancelled'&&!historicalOrderNeedsReview(entry);
 export function scheduleTotals(rows){

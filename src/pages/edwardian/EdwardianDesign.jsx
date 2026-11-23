@@ -25,6 +25,16 @@ export default function EdwardianDesign(){
  const account=getCurrentCustomer(),visibleCustomers=admin?customers:customers.filter(c=>c.id===account?.id).length?customers.filter(c=>c.id===account?.id):account?[account]:[];
  const g=buildEdwardianGeometry({inputs,materials});
  const update=(key,value)=>setInputs(old=>updateEdwardianDesignInputs(old,key,value,admin));
+ const moveVent=(id,centre)=>setInputs(old=>{
+  const current=buildEdwardianGeometry({inputs:old,materials});
+  const vent=current.vents?.openings.find(item=>item.moveId===id);
+  if(!vent||centre==null||![vent.previousCentre,vent.nextCentre].includes(centre))return old;
+  const centres=Object.fromEntries(current.vents.openings.map(item=>[item.moveId,item.moveId===id?centre:item.centre]));
+  const next={...old,edwardianVentCentres:centres,...(vent.side==='front'
+   ?{frontRafterPositionsMM:undefined}:{rearTrussPositionsMM:undefined})};
+  const checked=buildEdwardianGeometry({inputs:next,materials});
+  return checked.valid&&checked.vents.openings.some(item=>item.moveId===id&&item.centre===centre)?next:old;
+ });
  const reset=()=>{if(restoreActiveDesignRecord('edwardian')){setInputs(bindCustomer(normalizeEdwardianDesignInputs(readActiveDesignRecord('edwardian').inputs_json)));setShowQuote(true);}else{clearActiveDesignRecord();setInputs({...edwardianDesignDefaults,selectedCustomerId:getCurrentCustomer()?.id||'retail'});setShowQuote(false);}};
  return <><EdwardianNavigation/><main style={{maxWidth:1100,margin:'0 auto',padding:16,fontFamily:'Inter,system-ui,Arial'}}>
  <h1 style={{fontSize:24,fontWeight:700,margin:'12px 0 8px'}}>Timberlite Edwardian</h1><p style={{color:'#555',marginTop:0,marginBottom:14}}>Enter your sizes and options below. We’ll show a plan preview and your price. Frame thickness is defaulted to 70mm, please confirm this when ordering.</p>
@@ -33,6 +43,10 @@ export default function EdwardianDesign(){
  <EdwardianFacetEditor inputs={inputs} materials={materials} admin={admin} onChange={patch=>setInputs(old=>({...old,...patch}))}/>
  {g.valid&&(g.frontRafterWarnings||[]).map(w=><p key={w} role="status" style={{color:'#92400e'}}>{w}</p>)}
  {g.valid&&g.frontPitchAutoAdjusted&&<p role="status">Sides {g.pitchDeg.toFixed(1)}° · Front automatically adjusted to {g.frontPitchDeg.toFixed(1)}° to place the boss truss 200mm from the wall.</p>}
- {showQuote&&(g.valid?<GableQuoteResults inputs={inputs} geometry={g} materials={materials} customers={visibleCustomers} quotationBuilder={buildEdwardianQuotation} Plan={EdwardianCustomerPlan} frontPitch={inputs.ridgeMode==='frontPitch'||g.frontPitchAutoAdjusted} outletText="one outlet"/>:<p role="status">{g.errors.join(' ')}</p>)}
+ {!showQuote&&g.valid&&(g.vents.openings.length>0||g.vents.unplaced.length>0)&&
+  <section style={{marginTop:16,padding:12,border:'1px solid #e5e7eb',borderRadius:12}}>
+   <h2>Plan preview</h2><EdwardianCustomerPlan geometry={g} onMoveVent={moveVent}/>
+  </section>}
+ {showQuote&&(g.valid?<GableQuoteResults inputs={inputs} geometry={g} materials={materials} customers={visibleCustomers} quotationBuilder={buildEdwardianQuotation} Plan={EdwardianCustomerPlan} onMoveVent={moveVent} frontPitch={inputs.ridgeMode==='frontPitch'||g.frontPitchAutoAdjusted} outletText="one outlet"/>:<p role="status">{g.errors.join(' ')}</p>)}
  </main></>;
 }

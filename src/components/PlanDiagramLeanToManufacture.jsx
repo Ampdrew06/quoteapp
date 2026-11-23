@@ -1,3 +1,4 @@
+import QuotationOutline from './QuotationOutline';
 import {resolveLeanToRafterLayout} from '../lib/geometry/leanToRafterLayout';
 // src/components/PlanDiagramLeanToManufacture.jsx
 import React, { useMemo } from "react";
@@ -205,10 +206,10 @@ const rafterBays = rafterPositionsMM
       </defs>
 
       {/* --- external rectangle (wall = top, eaves = bottom) --- */}
-      <rect x={ox} y={oy} width={ow} height={oh} fill="#f8fafc" stroke="#111827" strokeWidth="2" />
+      <QuotationOutline editable x={ox} y={oy} width={ow} height={oh} fill="#f8fafc" stroke="#111827" strokeWidth="2" />
 
       {/* --- internal rectangle --- */}
-      <rect
+      <QuotationOutline editable
         x={ix}
         y={oy + oh - ip_px - (soffit * scale)}   // push down so eaves at bottom
         width={iw_px}

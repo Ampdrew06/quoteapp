@@ -1,3 +1,4 @@
+import QuotationOutline from '../../components/QuotationOutline';
 import React from 'react';
 const mm=v=>Number(v).toFixed(1);
 export default function EdwardianManufacturePlan({schedule:s}){
@@ -10,8 +11,8 @@ export default function EdwardianManufacturePlan({schedule:s}){
  return <svg viewBox={`0 0 1000 ${svgHeight}`} role="img" aria-label="Edwardian manufacturing setting-out plan" style={{fontFamily:'Arial,sans-serif'}}>
  <defs><marker id="ed-book-arrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1 L9 5 L1 9" fill="none" stroke="#64748b"/></marker></defs>
  {label(500,32,'HOUSE WALL')}
- <rect x={L} y={T} width={W} height={H} fill="#f8fafc" stroke="#94a3b8" strokeWidth="1.5"/>
- <rect x={px(0)} y={T} width={g.widthMM/g.externalWidthMM*W} height={g.projectionMM/g.externalProjectionMM*H} fill="none" stroke="#111827" strokeWidth="3"/>
+ <QuotationOutline editable x={L} y={T} width={W} height={H} fill="#f8fafc" stroke="#94a3b8" strokeWidth="1.5"/>
+ <QuotationOutline editable x={px(0)} y={T} width={g.widthMM/g.externalWidthMM*W} height={g.projectionMM/g.externalProjectionMM*H} fill="none" stroke="#111827" strokeWidth="3"/>
  <line x1={ridgeX} x2={ridgeX} y1={T} y2={ridgeY} stroke="#475569" strokeWidth="2" strokeDasharray="8 5"/>
  {s.trusses.map((t,n)=><g key={t.id}><line x1={L} x2={L+W} y1={py(t.centreMM)} y2={py(t.centreMM)} stroke="#2563eb" strokeWidth="3"/>{label(px(0)+24,py(t.centreMM)-9,t.id,'start','#2563eb',true)}{label(L+W+10,py(t.centreMM)+6,n===0?'Wall':Math.round(t.centreMM),'start','#111827',true)}</g>)}
  {g.hips.map(h=><g key={h.side}>{line(ridgeX,ridgeY,px(h.side==='left'?-g.externalLeftMM:g.widthMM+g.externalRightMM),py(g.externalProjectionMM))}{label(px(h.side==='left'?g.widthMM*.22:g.widthMM*.78),py(g.ridgeEndYMM+(g.projectionMM-g.ridgeEndYMM)*.58),h.side==='left'?'H1':'H2','middle','#2563eb',true)}</g>)}

@@ -1,3 +1,4 @@
+import QuotationOutline from './QuotationOutline';
 // src/components/RoofPlanDiagram.jsx
 
 import React from "react";
@@ -397,21 +398,12 @@ if (
   };
 };
 
-  const outlinePoints =
-    internalOutline
-      .map((point) => {
-        const p = pointToSvg(point);
-        return `${p.x},${p.y}`;
-      })
-      .join(" ");
-
-   const externalOutlinePoints =
-  externalOutline
-    .map((point) => {
-      const p = pointToSvg(point);
-      return `${p.x},${p.y}`;
-    })
-    .join(" ");   
+  const svgOutline = points => points.map(point => {
+    const p = pointToSvg(point);
+    return [p.x, p.y];
+  });
+  const outlinePoints = svgOutline(internalOutline);
+  const externalOutlinePoints = svgOutline(externalOutline);   
 
   const getStructuralStyle = (line) => {
     switch (line.type) {
@@ -483,8 +475,8 @@ case "ring-beam":
     EXTERNAL ROOF OUTLINE
 ============================================ */}
 
-{externalOutlinePoints && (
-  <polygon
+{externalOutlinePoints.length > 0 && (
+  <QuotationOutline editable={mode === "manufacture"}
     points={externalOutlinePoints}
     fill="none"
     stroke="#9ca3af"
@@ -496,8 +488,8 @@ case "ring-beam":
             INTERNAL ROOF OUTLINE
         ============================================ */}
 
-        {outlinePoints && (
-          <polygon
+        {outlinePoints.length > 0 && (
+          <QuotationOutline editable={mode === "manufacture"}
             points={outlinePoints}
             fill="#f8fafc"
             stroke="#111827"

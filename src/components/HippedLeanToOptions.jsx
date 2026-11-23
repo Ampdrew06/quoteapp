@@ -33,6 +33,7 @@ export default function HippedLeanToOptions({
   leftHipPitchTooLow,
   rightHipPitchTooLow,
   persist,
+  ventOptions,
 }) {
   const central = bossArrangement === "central";
   return (
@@ -274,6 +275,7 @@ export default function HippedLeanToOptions({
         Select at least one hip side.
       </p>
     )}
+    {ventOptions && <div style={{ marginTop: 14 }}>{ventOptions}</div>}
   </div>
 );
 }

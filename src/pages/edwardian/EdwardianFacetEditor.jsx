@@ -11,7 +11,7 @@ export function EdwardianSideFacetEditor({inputs,materials,side,onChange}){
  const current=buildEdwardianGeometry({inputs,materials}),g=current.valid?current:fallback;
  const initial=g.valid?[
   {role:'wall-truss',centreMM:'31.5'},
-  ...(inputs.rearTrussPositionsMM??g.layout.centresMM.slice(1,-1)).map(p=>({role:'truss',centreMM:String(p)})),
+  ...(g.layout.centresMM.slice(1,-1)).map(p=>({role:'truss',centreMM:String(p)})),
   {role:'boss-truss',centreMM:String(g.terminalTrussCentreMM)},
   ...(inputs.sideJackPositionsMM?.[side]??g.sideJacks.filter(r=>r.side===side).map(r=>r.positionMM)).map(p=>({role:'jack',centreMM:String(p)})),
  ]:[];
@@ -24,6 +24,11 @@ export function EdwardianSideFacetEditor({inputs,materials,side,onChange}){
  const apply=()=>{
   const resolved=edwardianSideEditorPatch({rows,side,inputs,geometry:g});
   if(!resolved.valid){setMessage(resolved.errors.join(' '));return;}
+  const points=resolved.patch.rearTrussPositionsMM;
+  if(g.vents.openings.some(({side,left,right})=>{
+   if(side==='front')return false;
+   return !points.some(p=>Math.abs(p-left)<0.01)||!points.some(p=>Math.abs(p-right)<0.01)||points.some(p=>p>left+0.01&&p<right-0.01);
+  })){setMessage('Keep the vent trusses in place and leave the opening clear.');return;}
   const checked=buildEdwardianSummaryMaterialsModel({inputs:{...inputs,...resolved.patch},materials});
   if(!checked.valid){setMessage((checked.errors||[]).join(' '));return;}
   onChange(resolved.patch);setMessage('Changes applied.');
@@ -32,7 +37,7 @@ export function EdwardianSideFacetEditor({inputs,materials,side,onChange}){
  return <div role="group" aria-label={`Facet ${side==='left'?1:3} rafter controls`} style={{border:'1px solid #94a3b8',borderRadius:7,padding:12,margin:'12px 0'}}>
  <p>Centres from the house wall (mm). Trusses are shared by facets 1 and 3.</p>
  {dirty&&<p role="status" style={{color:'#92400e',fontWeight:700}}>Unapplied changes.</p>}
- <div style={{display:'grid',gap:8}}>{rows.map((r,i)=>{const locked=r.role==='wall-truss',previous=i?rows[i-1].centreMM:0,next=i<rows.length-1?rows[i+1].centreMM:g.projectionMM;
+ <div style={{display:'grid',gap:8}}>{rows.map((r,i)=>{const locked=r.role==='wall-truss'||g.vents.rearLocked.some(p=>Math.abs(p-Number(r.centreMM))<0.01),previous=i?rows[i-1].centreMM:0,next=i<rows.length-1?rows[i+1].centreMM:g.projectionMM;
  return <div key={i} style={{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}}><span style={{minWidth:105}}>{({'wall-truss':'Wall truss — locked','boss-truss':'Boss truss',truss:'Truss',jack:'Jack rafter'})[r.role]}</span>
  <label>Centre <input style={field} aria-label={`${side} member ${i+1} centre`} type="number" step="0.1" disabled={locked} value={r.centreMM} onChange={e=>edit(i,e.target.value)}/></label>
  <label>Gap from previous <input style={field} aria-label={`${side} member ${i+1} gap`} type="number" step="0.1" disabled={locked||previous===''} value={r.centreMM===''||previous===''?'':mm(Number(r.centreMM)-Number(previous))} onChange={e=>{const gap=e.target.value;edit(i,gap===''?'':String(mm(Number(previous)+Number(gap))));}}/></label>
