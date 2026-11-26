@@ -4,12 +4,11 @@ import {calculateSparHookEnd} from '../geometry/hipPerimeterIntersection';
 
 function openEavesProfile(member,geometry,eaves,truss) {
  const hip=member.kind==='Hip';
- const roofPitch=geometry.pitchDeg*Math.PI/180;
- const pitch=hip?Math.atan(Math.tan(roofPitch)/Math.SQRT2):roofPitch;
+ const pitch=member.pitchDeg*Math.PI/180;
  const pitchDeg=pitch*180/Math.PI;
- const raw=eaves.referenceGeometry.raw;
+ const raw=eaves[member.facet]?.geometry?.raw??eaves.referenceGeometry.raw;
  // Use the same extension as the current Double Hipped length model.
- const hfc=hip?eaves.referenceBaseWidthMM*Math.SQRT2:raw.manufacturedHorizontalFootCutMM;
+ const hfc=member.horizontalExtensionMM;
  const vfc=hip?truss.memberDepthMM/Math.cos(pitch)-hfc*Math.tan(pitch):raw.manufacturedPlumbCutHeightMM;
  const hook=member.kind==='Boss rafter'||hip
   ?calculateSparHookEnd({pitchDeg,depthMM:truss.memberDepthMM}):null;

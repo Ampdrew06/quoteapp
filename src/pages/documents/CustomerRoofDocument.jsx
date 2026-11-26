@@ -13,7 +13,7 @@ import './customerRoofDocument.css';
 import './quotationPack.css';
 import {customerOrderNotes,documentSupplyNotes,orderFormInternalCover,supplyOmissionNotes} from './documentSupplyNotes';
 
-const titles={'lean-to':'Lean-To',gable:'Gable',edwardian:'Edwardian',victorian:'3 Facet Victorian','victorian-five':'5 Facet Victorian','victorian-hipped':'Victorian Hipped Lean-To'};
+const titles={'lean-to':'Lean-To',gable:'Gable',edwardian:'Edwardian',victorian:'3 Facet Victorian','victorian-five':'5 Facet Victorian','victorian-hipped':'Victorian Hipped Lean-To','double-edwardian':'Double Hipped Edwardian'};
 const products={britmetShingle:'Britmet',britmet:'Britmet',liteSlate:'LiteSlate',liteslate:'LiteSlate',metrotileShingle:'Metrotile',metrotile:'Metrotile',tapcoSlate:'Tapco',tapco:'Tapco'};
 const GBP=new Intl.NumberFormat('en-GB',{style:'currency',currency:'GBP'});
 const money=value=>GBP.format(Number(value));
@@ -28,6 +28,10 @@ export function roofDocumentData(record,customer,geometry={},family,{includeOrde
  const i=record.inputs_json??{},p=record.pricing_json??{},s=p.summary??{};
  const delivery=record.delivery_address_json??{};
  const supply=documentSupplyNotes(includeOrder && !record.materials_snapshot_json ? {...record,materials_snapshot_json:getMaterials()} : record,family,{includePlasterboard:includeOrder});
+ const valleyScope=family==='double-edwardian'&&p.scope
+  ? [p.valley_osb_included?'Rear valley OSB supplied.':'Rear valley OSB not included.',
+     p.valley_epdm_included?'Rear valley EPDM materials supplied.':'Rear valley EPDM materials not included.']
+  : [];
  const cover=present(i.internalRoofCover,i.internalCover,'Not Included');
  const excludedSections=new Set(supply.notIncluded.map(item=>item.section));
  const product=products[i.tileProductId??i.tileSystem??i.tile_system];
@@ -40,7 +44,7 @@ export function roofDocumentData(record,customer,geometry={},family,{includeOrde
   product:excludedSections.has('tiles')?'Not Included':product??'Tile',colour:excludedSections.has('tiles')?'Not Included':present(i.tileColour,i.tileColor,i.tile_color,'—'),
   fascia:present([i.fasciaColour??titleCase(i.plasticsColour??i.plasticsColor??i.plastics_color),i.soffitColour].filter(Boolean).join(' / '),'—'),
   tilesNotIncluded:excludedSections.has('tiles'),
-  supplyNotes:supply.notes,notIncluded:supply.notIncluded,
+  supplyNotes:[...supply.notes,...valleyScope,...(p.roofVents?.openingNote?[p.roofVents.openingNote]:[])],notIncluded:supply.notIncluded,
   gutter:excludedSections.has('gutters')?'Not Included':gutter,width:mm(present(s.internalWidthMM,i.internalWidthMM,i.widthMM)),projection:mm(present(s.internalProjectionMM,i.internalProjectionMM,i.projMM)),
   height:mm(present(geometry.finishedHeightMM,geometry.externalFinishedHeightMM,geometry.finishedRoofHeightMM,geometry.calculatedMaximumFinishedHeightMM,s.externalFinishedHeightMM)),
   pitch:present(s.pitchDeg,geometry.pitchDeg,i.pitchDeg),
@@ -53,7 +57,7 @@ export function roofDocumentData(record,customer,geometry={},family,{includeOrde
   deliveryAddress:present(typeof delivery==='string'?delivery:delivery.deliveryAddress??delivery.address,i.deliveryAddress,i.deliveryPostcode,''),
   deliveryDate:present(record.requested_delivery_date,i.requestedDeliveryDate,i.requested_delivery_date,''),
   notes:customerOrderNotes(present(record.order_notes,i.orderNotes),excludedSections),
-  vents:present(i.roofWindowVents,i.ventCount),ventSpec:i.ventSpec,
+  vents:i.customerSuppliesVents?undefined:present(i.roofWindowVents,i.ventCount),ventSpec:i.customerSuppliesVents?undefined:i.ventSpec,
   glazing:present(i.fixedGlazingUnits,i.glazingCount),glassSpec:i.glassSpec,uValue:i.uValue,
   paymentTerms:customer?.paymentTerms
  };
@@ -161,8 +165,8 @@ export default function CustomerRoofDocument({order=false}){
  if(!isAdminUser()||!titles[family])return <Navigate to="/quote" replace/>;
  const pricing=record?.pricing_json;
  const priced=pricing&&[pricing.net,pricing.vat,pricing.gross].every(x=>x!=null&&x!==''&&Number.isFinite(Number(x)));
- const plan=priced?documentPlan(family,record.inputs_json??{},record.materials_snapshot_json??getMaterials(),{separateOutlineStrokes:!order}):{};
- const ready=record?.quote_number&&priced&&plan.drawing&&!pricing.provisional;
+ const plan=priced?documentPlan(family,record.inputs_json??{},record.materials_snapshot_json??getMaterials(),{separateOutlineStrokes:!order,valleyMaterials:pricing}):{};
+ const ready=record?.quote_number&&priced&&plan.drawing&&(!pricing.provisional||family==='double-edwardian');
  const d=ready?roofDocumentData(record,customer,plan.geometry,family,{includeOrder:order||includeOrder}):null;
  const subject=d?`Timberlite ${label} ${d.job||d.quote}${d.reference==='—'?'':' – '+d.reference}`:'';
  const body=`Hello,\n\nPlease find attached your Timberlite ${label.toLowerCase()}.\n\nBest regards, \n\nAndrew Price \nTimberlite Ltd. \nUnit 2, Sidings Business Park, \nFreightliner Road, \nHull, \nHU3 4XA, \n01482 609310`;

@@ -19,13 +19,15 @@ export function buildIllustrationSurface({family,geometry:g={},inputs:i={}}){
  }else{
   outline=[pt(0,0),pt(0,p),pt(w,p),pt(w,0)];
   const pitch=Number(g.pitchDeg??g.frontPitchDeg??i.pitchDeg);
-  const side=(id,n,pitchDeg)=>({id,start:outline[n],end:outline[n+1],internalLengthMM:n===1?w:p,pitchDeg});
+  const side=(id,n,pitchDeg)=>({id,start:outline[n],end:outline[(n+1)%outline.length],internalLengthMM:n%2===1?w:p,pitchDeg});
   const hip=family==='lean-to'&&i.roofStyle==='hippedLeanTo';
-  facets=family==='gable'?[side('left',0,pitch),side('right',2,pitch)]:
+  facets=family==='double-edwardian'?['left','front','right','rear'].map((id,n)=>side(id,n,g.facetPitches?.[id]??pitch)):
+   family==='gable'?[side('left',0,pitch),side('right',2,pitch)]:
    family==='edwardian'?[side('left',0,pitch),side('front',1,g.frontPitchDeg),side('right',2,pitch)]:
    hip?[...(g.hasLeftHip?[side('left',0,g.leftSidePitchDeg)]:[]),side('front',1,g.frontPitchDeg),...(g.hasRightHip?[side('right',2,g.rightSidePitchDeg)]:[])]:
    [side('front',1,pitch)];
-  offsets=family==='edwardian'?[g.externalLeftMM,g.externalFrontMM,g.externalRightMM,0]:
+  offsets=family==='double-edwardian'?[g.extensionMM,g.extensionMM,g.extensionMM,0]:
+   family==='edwardian'?[g.externalLeftMM,g.externalFrontMM,g.externalRightMM,0]:
    family==='gable'?[g.feet?.[0]?.hfcMM,g.externalProjectionMM-p,g.feet?.[1]?.hfcMM,0]:
    hip?[g.leftFacet?.ringBeam?.baseWidthMM??0,g.frontFacet?.ringBeam?.baseWidthMM??0,g.rightFacet?.ringBeam?.baseWidthMM??0,0]:[0,0,0,0];
  }
@@ -36,7 +38,7 @@ export function buildIllustrationSurface({family,geometry:g={},inputs:i={}}){
   const f=facets.find(f=>f.id===face.id),L=f.internalLengthMM,ux=(f.end.xMM-f.start.xMM)/L,uy=(f.end.yMM-f.start.yMM)/L,tan=Math.tan(f.pitchDeg*Math.PI/180);
   const local=(u,v)=>({x:f.start.xMM+ux*u+uy*v,y:f.start.yMM+uy*u-ux*v,z:tan*v});
   const uv=face.points.map(q=>({u:(q.xMM-f.start.xMM)*ux+(q.yMM-f.start.yMM)*uy,v:(q.xMM-f.start.xMM)*uy-(q.yMM-f.start.yMM)*ux}));
-  return {...face,local,uv,vertices:uv.map(q=>local(q.u,q.v))};
+  return {...face,local,uv,toWorld:q=>local((q.xMM-f.start.xMM)*ux+(q.yMM-f.start.yMM)*uy,(q.xMM-f.start.xMM)*uy-(q.yMM-f.start.yMM)*ux),vertices:uv.map(q=>local(q.u,q.v))};
  })};
 }
 const project=p=>({x:.86*p.x-.65*p.y,y:.28*p.x+.4*p.y-p.z});
@@ -66,7 +68,20 @@ export default function RoofIsometric({family,geometry,inputs,roofVentLayout}){
     for(let u=Math.floor(minU/tileWidth)*tileWidth+(row%2)*tileWidth/2;u<maxU;u+=tileWidth)
      lines.push(segment(f,{u,v},{u,v:Math.min(v+gauge,maxV)},row+':'+u));
    }
-   const vents=f.id==='front' ? roofVentLayout?.openings ?? [] : [];
+   const openings=geometry?.layout?.ventOpenings??geometry?.vents?.openings??geometry?.rafterLayout?.ventOpenings??roofVentLayout?.openings??[];
+   const facetVents=openings.filter(vent=>vent.corners?.length===4&&(vent.facetId??vent.facet??vent.side)===f.id);
+   if(family==='gable'){
+    for(const vent of geometry.roofVentPreview?.openings??[]){
+     if(vent.side!==f.id)continue;
+     const {xMM:x,yMM:y,planWidthMM:w,planDepthMM:h}=vent;
+     facetVents.push({...vent,corners:[pt(x,y),pt(x+w,y),pt(x+w,y+h),pt(x,y+h)]});
+    }
+   }
+   const insetVent=corners=>{
+    const center=corners.reduce((point,corner)=>({x:point.x+corner.x/4,y:point.y+corner.y/4,z:point.z+corner.z/4}),{x:0,y:0,z:0});
+    return corners.map(corner=>({x:corner.x*.94+center.x*.06,y:corner.y*.94+center.y*.06,z:corner.z*.94+center.z*.06}));
+   };
+   const vents=f.id==='front' ? (roofVentLayout?.openings??[]).filter(vent=>!vent.corners) : [];
    const projection=Number(geometry?.projectionMM??inputs.internalProjectionMM??inputs.projMM);
    return <g key={f.id}>
     {f.vertices.map((a,n)=>{const b=f.vertices[(n+1)%f.vertices.length];return <polygon key={n} points={poly([a,b,{...b,z:b.z-90},{...a,z:a.z-90}])} fill={fascia} stroke="#555" strokeWidth=".5"/>;})}
@@ -74,6 +89,13 @@ export default function RoofIsometric({family,geometry,inputs,roofVentLayout}){
     <polygon points={poly(f.vertices)} fill={shade(fill,.86+index*.05)} stroke="#333" strokeWidth="1"/>
     <g clipPath={`url(#${clip})`}>
      {lines}
+     {facetVents.map(vent=>{
+      const corners=vent.corners.map(f.toWorld);
+      return <g key={vent.id} aria-label={`Roof vent ${vent.option?.widthMM??vent.widthMM} × ${vent.option?.heightMM??vent.heightMM} mm`}>
+       <polygon points={poly(corners)} fill="#263746" stroke="#182630" strokeWidth="1.3"/>
+       <polygon points={poly(insetVent(corners))} fill="#9dbed4"/>
+      </g>;
+     })}
      {vents.map(vent=>{
       const left=vent.xMM,right=left+vent.widthMM,top=projection-vent.planYMM,bottom=top-vent.planHeightMM;
       const inset=14;

@@ -40,7 +40,7 @@ function ValleyHipSketch({right,id,length}){
 }
 
 function ValleyPlateSeating({geometry:g}){
- const rise=56*Math.tan(g.pitchDeg*Math.PI/180),flatY=43,toeY=flatY+rise,seatY=toeY+28;
+ const flatY=43,leftToeY=flatY+56*Math.tan(g.facetPitches.left*Math.PI/180),rightToeY=flatY+56*Math.tan(g.facetPitches.right*Math.PI/180),seatY=Math.max(leftToeY,rightToeY)+28;
  const caption={margin:'12px 0 4px',fontWeight:700};
  return <>
  <p><strong>Assembly reference · schematic, not to scale.</strong> Both side ringbeams run to the house wall. The valley plate sits on top of their rear ends.</p>
@@ -49,10 +49,10 @@ function ValleyPlateSeating({geometry:g}){
  <g stroke="#334155" strokeLinejoin="round">
  <rect x="54" y={seatY} width="58" height="16" fill="#cbd5e1"/>
  <rect x="428" y={seatY} width="58" height="16" fill="#cbd5e1"/>
- <path d={`M54 ${seatY} V${toeY} L110 ${flatY} H430 L486 ${toeY} V${seatY} Z`} fill="#e5c4aa"/>
+ <path d={`M54 ${seatY} V${leftToeY} L110 ${flatY} H430 L486 ${rightToeY} V${seatY} Z`} fill="#e5c4aa"/>
  </g>
  <g textAnchor="middle" fontSize="12" fill="#111827">
- <text x="82" y="25">Left facet · {number(g.pitchDeg)}°</text><text x="458" y="25">Right facet · {number(g.pitchDeg)}°</text>
+ <text x="82" y="25">Left facet · {number(g.facetPitches.left)}°</text><text x="458" y="25">Right facet · {number(g.facetPitches.right)}°</text>
  <text x="270" y={flatY+23}>Valley plate · flat centre</text>
  <text x="83" y={seatY+34}>Left ringbeam</text><text x="457" y={seatY+34}>Right ringbeam</text>
  </g>
@@ -169,7 +169,7 @@ function WorkshopContent({page,model,inputs,customers}){
   {label:'Front',pitch:roof.pitch,support:`${mm(g.frameMM)} mm frame`,soffit:`${mm(eaves.effectiveReferenceSoffitMM)} mm`},
   ...['left','right'].map(side=>({
    label:side==='left'?'Left Side':'Right Side',
-   pitch:roof.pitch,
+   pitch:`${g.facetPitches[side].toFixed(2)}°`,
    support:`${mm(g.frameMM)} mm frame`,
    soffit:`${mm(eaves[side].manufacturedSoffitMM)} mm`,
   })),
@@ -189,7 +189,7 @@ function WorkshopContent({page,model,inputs,customers}){
   }}
   facets={facets}
  >
-  <DoubleEdwardianPlan separateOutlineStrokes geometry={g} valleyFinish={inputs.valleyFinish}/>
+  <DoubleEdwardianPlan separateOutlineStrokes manufacture geometry={g} valleyFinish={inputs.valleyFinish}/>
  </ManufacturePlanPage>
  <DoubleEdwardianBookDrawings audits={model.audits}/>
  {sheet('Valley plate — seating and end profiles',<ValleyPlateSeating geometry={g}/>)}

@@ -5,14 +5,14 @@ import {EDWARDIAN_BOSS_LOWER_GAP_MM,EDWARDIAN_TERMINAL_TRUSS_ASSEMBLY_MM} from '
 // Compare timber endpoints without changing the roof outline, take-off or cut list.
 export function buildDoubleEdwardianMemberReview(geometry, members) {
  const half=Math.min(geometry.widthMM,geometry.projectionMM)/2;
- const pitch=geometry.pitchDeg;
- const cos=Math.cos(pitch*Math.PI/180);
- const hip=calculateHipManufactureGeometryV2({hipWidthMM:half,effectivePitchRunMM:half,frontPitchDeg:pitch});
- const hipCos=Math.cos(hip.hipPitchDeg*Math.PI/180);
- const jack=calculateJackHipSetback({hipWidthRunMM:half,hipProjectionRunMM:half});
- const boss=calculateSparHookEnd({pitchDeg:pitch});
  return members.map(member=>{
   const {id,kind,lengthMM,rearSupport}=member;
+  const pitch=member.pitchDeg??geometry.pitchDeg,cos=Math.cos(pitch*Math.PI/180);
+  const hipWidthMM=member.hipWidthRunMM??half,hipProjectionRunMM=member.hipProjectionRunMM??half;
+  const hip=calculateHipManufactureGeometryV2({hipWidthMM,effectivePitchRunMM:hipProjectionRunMM,frontPitchDeg:geometry.pitchDeg});
+  const hipCos=Math.cos((member.pitchDeg??hip.hipPitchDeg)*Math.PI/180);
+  const jack=calculateJackHipSetback({hipWidthRunMM:member.facet==='left'||member.facet==='right'?hipProjectionRunMM:hipWidthMM,hipProjectionRunMM:member.facet==='left'||member.facet==='right'?hipWidthMM:hipProjectionRunMM});
+  const boss=calculateSparHookEnd({pitchDeg:pitch});
   const valleyHip=kind==='Hip'&&rearSupport;
   const lowerEnd=valleyHip?'Valley plate long point':rearSupport?'Valley plate face':'Open eaves';
   let adjustmentMM=0;
@@ -31,9 +31,8 @@ export function buildDoubleEdwardianMemberReview(geometry, members) {
     basis='Regular Edwardian boss connection';
    }
   }
-  // At the 45° plan intersection, the long point adds half the 45 mm
-  // timber width along the hip in plan. Convert using the true hip pitch.
-  const longPointMM=valleyHip?22.5/hipCos:0;
+  // Project half the timber width along the hip to the valley plate face.
+  const longPointMM=valleyHip?22.5*hipWidthMM/hipProjectionRunMM/hipCos:0;
   const candidate=lengthMM-adjustmentMM+longPointMM;
   return {id,kind,lowerEnd,lengthMM,reviewLengthMM:candidate>0?candidate:undefined,basis:candidate>0?basis:'Check connection clearance'};
  });

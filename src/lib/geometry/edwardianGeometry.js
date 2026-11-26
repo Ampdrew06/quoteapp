@@ -80,7 +80,7 @@ export function buildEdwardianGeometry({inputs={},materials={},shortRidgeAdjustm
  const vents=resolveEdwardianVents({inputs,widthMM,projectionMM,ridgeEndYMM,terminalTrussCentreMM,pitchDeg,frontPitchDeg,
   frontPositions:frontRafters.map(rafter=>rafter.centreMM),rearPositions:layout.centresMM.slice(1,-1)});
  if(vents.frontLocked.length){
-  const resolved=resolveEdwardianFrontRafters({positions:vents.frontPositions,widthMM,ridgeEndYMM,projectionMM});
+  const resolved=resolveEdwardianFrontRafters({positions:vents.frontPositions,widthMM,ridgeEndYMM,projectionMM,allowWideGaps:inputs.frontRafterSpacingOverride===true||vents.openings.some(vent=>vent.side==='front'&&vent.right-vent.left>750)});
   if(!resolved.valid)return invalid(resolved.errors.join(' '));
   frontRafters=resolved.rafters;
  }

@@ -7,7 +7,7 @@ export function includeVictorianVentPricing(quotation,inputs,materials,{selectio
  for(const [id,selection] of Object.entries(selections)){
   const facet=facets.find(item=>item.id===id);
   const pitch=facet?Math.round(facet.pitchDeg*1e8)/1e8:15;
-  const result=calculateRoofVentPricing(selection,materials,pitch);
+  const result=calculateRoofVentPricing(selection,materials,pitch,inputs.customerSuppliesVents);
   if(!result.count)continue;
   const label=facet?.label??id;
   specifications.push(`${label} — ${result.specification}`);
@@ -19,8 +19,8 @@ export function includeVictorianVentPricing(quotation,inputs,materials,{selectio
   }
  }
  if(!specifications.length)return quotation;
- const vents={...calculateRoofVentPricing(quantities,materials,15),specification:specifications.join('; ')};
- if(errors.length||vents.error)return {...quotation,valid:false,ready:false,errors:errors.length?errors:[vents.error]};
+ const vents={...calculateRoofVentPricing(quantities,materials,15,inputs.customerSuppliesVents),specification:specifications.join('; ')};
+ if(errors.length||vents.error)return {...quotation,valid:false,ready:false,ventPricing:vents,errors:errors.length?errors:[vents.error]};
  return {...quotation,ventPricing:vents,pricing:addRoofVentPricing(quotation.pricing,vents)};
 }
 

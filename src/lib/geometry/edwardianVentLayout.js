@@ -8,7 +8,7 @@ export function resolveEdwardianVents({inputs,widthMM,projectionMM,ridgeEndYMM,t
  const half=widthMM/2;
  const front=resolveVictorianHippedFacetVents({
   facet:{id:'front',internalLengthMM:widthMM,pitchDeg:frontPitchDeg,start:{xMM:0,yMM:projectionMM},end:{xMM:widthMM,yMM:projectionMM}},
-  quantities:selections.front,centres,positions:frontPositions,spacing:665,protectedCentres:[half],
+  quantities:selections.front,centres,positions:frontPositions,spacing:665,protectedCentres:[],
   hitBoundary:(_,point)=>({run:(projectionMM-ridgeEndYMM)*Math.min(point.xMM,widthMM-point.xMM)/half}),
  });
  const start=31.5-24,length=terminalTrussCentreMM-start+24;

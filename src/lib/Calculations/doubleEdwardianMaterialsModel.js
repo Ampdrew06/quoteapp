@@ -32,25 +32,33 @@ export function buildDoubleEdwardianMaterialsModel({inputs={},materials:m={}}={}
  const carriageInput=inputs.metrotileCarriageGBP;
  const metrotileCarriage=carriageInput==null||carriageInput===''?DEFAULT_METROTILE_CARRIAGE_GBP:rate(carriageInput);
  if(prefix==='metrotile'&&metrotileCarriage==null)return fail('Enter a non-negative Metrotile supplier carriage amount.');
- const eaves=alignChamferedLathEaves(solveFacetEavesGeometry({requestedReferenceSoffitMM:g.soffitMM,referencePitchDeg:g.pitchDeg,leftPitchDeg:g.pitchDeg,rightPitchDeg:g.pitchDeg,hasLeftFacet:true,hasRightFacet:true,materials:{...m,side_frame_thickness_mm:g.frameMM},minimumSoffitMM:25,manufacturingRoundIncrementMM:5,fasciaThicknessMM:Number(m.fascia_thickness_mm??10),plyProjectionAllowanceMM:Number(m.ply_projection_allowance_mm??5),fasciaLipMM:Number(m.fascia_lip_mm??25)}));
+ const eaves=alignChamferedLathEaves(solveFacetEavesGeometry({requestedReferenceSoffitMM:g.soffitMM,referencePitchDeg:g.pitchDeg,leftPitchDeg:g.facetPitches.left,rightPitchDeg:g.facetPitches.right,hasLeftFacet:true,hasRightFacet:true,materials:{...m,side_frame_thickness_mm:g.frameMM},minimumSoffitMM:25,manufacturingRoundIncrementMM:5,fasciaThicknessMM:Number(m.fascia_thickness_mm??10),plyProjectionAllowanceMM:Number(m.ply_projection_allowance_mm??5),fasciaLipMM:Number(m.fascia_lip_mm??25)}));
  if(!eaves.solutionValid)return fail('The shared eaves solver could not resolve this roof.');
- const base=eaves.referenceBaseWidthMM,raw=eaves.referenceGeometry.raw,cos=Math.cos(g.pitchDeg*Math.PI/180),tan=Math.tan(g.pitchDeg*Math.PI/180);
+ const base=eaves.referenceBaseWidthMM,raw=eaves.referenceGeometry.raw,cos=Math.cos(g.pitchDeg*Math.PI/180);
+ const sideBase=side=>g.adjustedRidge?eaves[side].manufacturedHorizontalFootRunMM:base;
+ const leftBase=sideBase('left'),rightBase=sideBase('right'),externalWidth=g.widthMM+leftBase+rightBase;
+ const sideRaw=side=>g.adjustedRidge&&['left','right'].includes(side)?eaves[side].geometry.raw:raw;
  // Side runs use the full projection to the house wall and seat the valley plate.
  const definitions=['left','front','right'].map(side=>{
   const group=g.layout.groups.find(f=>f.id===side),length=group.length;
   const slots=[{leftMM:0,rightMM:48},...group.centresMM.map(t=>({leftMM:t-24,rightMM:t+24})),{leftMM:length-48,rightMM:length}];
-  return {id:side==='front'?'facet-front':`facet-${side}-side`,side,slots,ringBeam:buildRingBeam({id:`double-${side}`,label:side+' ringbeam',internalLengthMM:length,externalLengthMM:length+(side==='front'?2*base:base),baseWidthMM:base,pitchDeg:g.pitchDeg,soffitDepthMM:g.soffitMM,plumbCutHeightMM:raw.manufacturedPlumbCutHeightMM,bayWidthsMM:slots.slice(1).map((s,i)=>s.leftMM-slots[i].rightMM)})};
+  return {id:side==='front'?'facet-front':`facet-${side}-side`,side,slots,ringBeam:buildRingBeam({id:`double-${side}`,label:side+' ringbeam',internalLengthMM:length,externalLengthMM:length+(side==='front'?leftBase+rightBase:base),baseWidthMM:side==='front'?base:sideBase(side),pitchDeg:g.facetPitches[side],soffitDepthMM:side==='front'?eaves.effectiveReferenceSoffitMM:eaves[side].manufacturedSoffitMM,plumbCutHeightMM:sideRaw(side).manufacturedPlumbCutHeightMM,bayWidthsMM:slots.slice(1).map((s,i)=>s.leftMM-slots[i].rightMM)})};
  });
  if(definitions.some(f=>f.slots.slice(1).some((s,i)=>s.leftMM<=f.slots[i].rightMM)))return fail('Member slots overlap at the ringbeam. Review manual positions before pricing.');
- const ringFacets=applyRectangularRingBeamJoints({facets:definitions,widthMM:g.widthMM,projectionMM:g.projectionMM,externalWidthMM:g.widthMM+2*base,externalProjectionMM:g.projectionMM+base,leftAllowanceMM:base,rightAllowanceMM:base});
+ const ringFacets=applyRectangularRingBeamJoints({facets:definitions,widthMM:g.widthMM,projectionMM:g.projectionMM,externalWidthMM:externalWidth,externalProjectionMM:g.projectionMM+base,leftAllowanceMM:leftBase,rightAllowanceMM:rightBase});
  const ring=buildRingBeamManufactureSchedule({members:ringFacets.map(f=>({id:f.ringBeam.id,side:f.side,ringBeam:f.ringBeam}))});if(!ring.valid)return fail(ring.errors.join(' '));
  // Reuse the existing plastics/gutter adapter with these exact three open beams.
  // Its geometry-only ring lookup is supplied matching centres (including rear hip seats).
- const plasticGeometry={...g,frameMM:g.frameMM,frontPitchDeg:g.pitchDeg,externalLeftMM:base,externalRightMM:base,externalFrontMM:base,externalWidthMM:g.widthMM+2*base,externalProjectionMM:g.projectionMM+base,eaves,layout:{centresMM:[24],trussCount:0},frontRafters:g.layout.groups.find(f=>f.id==='front').centresMM.map(centreMM=>({centreMM,role:'rafter'})),sideJacks:g.layout.groups.filter(f=>['left','right'].includes(f.id)).flatMap(f=>f.centresMM.map(positionMM=>({side:f.id,positionMM})))};
+ const plasticGeometry={...g,frameMM:g.frameMM,frontPitchDeg:g.pitchDeg,externalLeftMM:leftBase,externalRightMM:rightBase,externalFrontMM:base,externalWidthMM:externalWidth,externalProjectionMM:g.projectionMM+base,eaves,layout:{centresMM:[24],trussCount:0},frontRafters:g.layout.groups.find(f=>f.id==='front').centresMM.map(centreMM=>({centreMM,role:'rafter'})),sideJacks:g.layout.groups.filter(f=>['left','right'].includes(f.id)).flatMap(f=>f.centresMM.map(positionMM=>({side:f.id,positionMM})))};
  const plastics=buildEdwardianPlasticsGutteringAudit({geometry:plasticGeometry,materials:m,plasticsColour:inputs.plasticsColour||'white',gutterProfile:inputs.gutterProfile||'square'});if(!plastics.valid)return fail(plastics.errors.join(' '));
- const ceiling=doubleEdwardianSurface(g,{flatWidthMM:Math.min(595,Math.min(g.widthMM,g.projectionMM)-1)}),frameSurface=doubleEdwardianSurface(g,{extensionMM:g.frameMM}),tileSurface=doubleEdwardianSurface(g,{extensionMM:base+50});
+ const ceiling=doubleEdwardianSurface(g,{flatWidthMM:Math.min(595,Math.min(g.widthMM,g.projectionMM)-1)}),frameSurface=doubleEdwardianSurface(g,{extensionMM:g.frameMM}),tileSurface=doubleEdwardianSurface(g,{extensionMM:base+50,leftExtensionMM:leftBase+50,rightExtensionMM:rightBase+50});
  const facets=developedDoubleEdwardianFacets(g,tileSurface).map(f=>({...f,omitLowestCourse:f.id==='rear',...(!steel&&f.topEdgeType==='ridge'?{topEdgeType:'gableRidgeWithoutExtraCourse'}:{})})),result=calculateRoofTiling({facets,product});if(result.errors.length)return fail(result.errors.join(' '));
- const hipPitch=Math.atan(tan/Math.SQRT2),edgeRuns=g.hips.map(([a,b],i)=>{const rear=a.y===0,exit=rear?0:base*Math.SQRT2;return {id:`hip-${i+1}`,kind:'hip',lengthMM:(Math.hypot(a.x-b.x,a.y-b.y)+exit)/Math.cos(hipPitch)};});
+ const hipPlanFactor=(widthRun,projectionRun)=>Math.hypot(widthRun,projectionRun)/projectionRun;
+ const edgeRuns=g.hips.map(([a,b],i)=>{
+  const widthRun=Math.abs(a.x-b.x),projectionRun=Math.abs(a.y-b.y),run=Math.hypot(widthRun,projectionRun);
+  const exit=a.y===0?0:base*hipPlanFactor(widthRun,projectionRun);
+  return {id:`hip-${i+1}`,kind:'hip',lengthMM:(run+exit)*Math.hypot(run,g.riseMM)/run};
+ });
  if(g.ridgeLengthMM>0)edgeRuns.unshift({id:'ridge',kind:'ridge',lengthMM:g.ridgeLengthMM});
  const slateEdgeDensity=prefix==='liteslate'?5.5:rate(m.tapco_ridge_units_per_m);
  const edges=steel?orderSteelHipRidgeRuns(edgeRuns):edgeRuns.map(e=>({...e,tileQty:slateEdgeDensity>0?Math.ceil(e.lengthMM/1000*slateEdgeDensity):null}));
@@ -75,7 +83,11 @@ export function buildDoubleEdwardianMaterialsModel({inputs={},materials:m={}}={}
  }
  const timber=(key,label,qty,config,unit,price=config?.price_per_m2??config?.price_per_m,kg=config?.weight_kg_per_m2??config?.weight_kg_per_m)=>{const waste=rate(config?.waste_percent??config?.waste_pct??m.global_waste_percent??10);add('timber',key,label,qty,unit,price==null||waste==null?null:Number(price)*(1+waste/100),rate(kg)==null?null:qty*Number(kg),{used_qty:qty,wastePercent:waste,supplyToSite:false});};
  const paired=new Set(g.layout.trusses.flatMap(t=>t.legs));
- const memberLengths=g.layout.members.map(r=>{const run=Math.hypot(r.end.x-r.start.x,r.end.y-r.start.y),isHip=r.kind==='Hip',angle=isHip?hipPitch:g.pitchDeg*Math.PI/180,extension=r.rearSupport?0:isHip?base*Math.SQRT2:raw.manufacturedHorizontalFootCutMM;return {...r,internalSlopeMM:run/Math.cos(angle),lengthMM:(run+extension)/Math.cos(angle)};});
+ const memberLengths=g.layout.members.map(r=>{
+  const run=Math.hypot(r.end.x-r.start.x,r.end.y-r.start.y),hip=r.kind==='Hip',angle=r.pitchDeg*Math.PI/180;
+  const extension=r.rearSupport?0:hip?base*hipPlanFactor(r.hipWidthRunMM,r.hipProjectionRunMM):sideRaw(r.facet).manufacturedHorizontalFootCutMM;
+  return {...r,horizontalExtensionMM:extension,internalSlopeMM:run/Math.cos(angle),lengthMM:(run+extension)/Math.cos(angle)};
+ });
  const joistM=memberLengths.reduce((n,r)=>n+r.lengthMM/1000,0)+g.externalWidthMM/1000;
  timber('double_joists','220mm joists — roof members and valley plate',joistM,m.steico,'m');
  const truss=buildCentralBossTrussAudit({widthMM:Math.min(g.widthMM,g.projectionMM),projectionMM:Math.min(g.widthMM,g.projectionMM)/2,frontPitchDeg:g.pitchDeg,trussPitchDeg:g.pitchDeg,sideHfcMM:raw.manufacturedHorizontalFootCutMM});if(!truss.valid)return fail(truss.errors.join(' '));
@@ -122,7 +134,7 @@ export function buildDoubleEdwardianMaterialsModel({inputs={},materials:m={}}={}
  const gutterKgKeys={g_union:['gutter_union_weight_kg','gutter_union_weight_kg_each'],g_brkt:['gutter_bracket_weight_kg','gutter_bracket_weight_kg_each'],g_corner_90:['gutter_corner_weight_kg','gutter_corner_weight_kg_each'],g_outlet:['gutter_outlet_weight_kg','running_outlet_weight_kg_each'],g_stop:['gutter_stop_end_weight_kg','stop_end_weight_kg_each'],dp_len:['dp_length_weight_kg_each','downpipe_length_weight_kg'],dp_bend:['downpipe_bend_weight_kg','dp_bend_weight_kg_each'],dp_clip:['downpipe_clip_weight_kg','dp_clip_weight_kg_each'],dp_shoe:['downpipe_shoe_weight_kg','dp_shoe_weight_kg_each'],dp_adaptor:['downpipe_adaptor_weight_kg','dp_adaptor_weight_kg_each']};
  const outlets=valleyOutletCount(inputs);
  plastics.gutterLines.forEach(r=>{const kg=r.key==='g_len'?rate(m[`gutter_${inputs.gutterProfile||'square'}_weight_kg_per_m`]):first(...(gutterKgKeys[r.key]||[]).map(k=>m[k]));const qty=r.key.startsWith('dp_')||r.key==='g_outlet'?r.qty*outlets:r.qty;add('gutters','double_'+r.key,r.label,qty,r.unit,r.qty?rate(r.cost)==null?null:r.cost/r.qty:0,kg==null?null:kg*(r.key==='g_len'?plastics.guttering.totalRunM:qty));});
- const frameExtension=r=>r.rearSupport?0:r.kind==='Hip'?g.frameMM*Math.SQRT2/Math.cos(hipPitch):g.frameMM/cos;
+ const frameExtension=r=>r.rearSupport?0:(r.kind==='Hip'?g.frameMM*hipPlanFactor(r.hipWidthRunMM,r.hipProjectionRunMM):g.frameMM)/Math.cos(r.pitchDeg*Math.PI/180);
  const cradleM=memberLengths.reduce((n,r)=>n+2*Math.max(0,r.internalSlopeMM+frameExtension(r)-(paired.has(r.id)?297.5/cos:0))/1000,0),footprint=memberLengths.reduce((n,r)=>n+(r.internalSlopeMM+frameExtension(r))*45/1e6,0);
  const pir50Area=cradleM*0.14+totals.pir50AreaM2,pir100Area=Math.max(0,frameSurface.areaM2-footprint);
  for(const [key,area,label] of [['pir50',pir50Area,'50mm PIR — cradles and ringbeam faces'],['pir100',pir100Area,'100mm PIR — outside-frame area less timber']]){const cfg=m[key]||{},sheet=Number(cfg.sheet_w_m??1.2)*Number(cfg.sheet_h_m??2.4),waste=Number(key==='pir100'?m.slab100_wastage_pct??m.slab100?.wastage_pct??m.pir50?.waste_pct??5:cfg.waste_pct??5);if(!(sheet>0)||!Number.isFinite(waste)||waste<0)return fail('Invalid PIR sheet dimensions or waste.');const qty=Math.ceil(area*(1+waste/100)/sheet),kg=key==='pir100'?first(m.pir100_weight_kg_per_m2,cfg.weight_kg_per_m2,Number(m.pir100_weight_kg_per_pack??m.slab100?.weight_kg_per_pack)/Number(m.pir100_pack_coverage_m2??m.slab100?.pack_coverage_m2)):rate(cfg.weight_kg_per_m2);add('misc','double_'+key,label,qty,'Sheets',cfg.price_per_sheet,kg==null?null:area*kg,{used_m2:area});}

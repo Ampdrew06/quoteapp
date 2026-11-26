@@ -14,7 +14,7 @@ export function buildDoubleEdwardianQuotation(args={}){
  }
  const selections=args.inputs?.doubleEdwardianVentQuantities;
  if(!q.valid||!selections)return q;
- const facets=doubleEdwardianVentFacets.map(f=>({...f,pitchDeg:q.model.audits.geometry.pitchDeg}));
+ const facets=doubleEdwardianVentFacets.map(f=>({...f,pitchDeg:q.model.audits.geometry.facetPitches[f.id]}));
  return includeVictorianVentPricing(q,args.inputs,args.materials,{selections,facets});
 }
 

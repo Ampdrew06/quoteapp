@@ -6,13 +6,24 @@ export const roofLabourLabels={'lean-to':'Lean-To','hipped-lean-to':'Hipped Lean
 export function resolveRoofLabourBaseline(style,config={}){
  const family=roofLabourFamily(style),base=roofLabourBaselines[family];
  if(!base)throw new Error('No agreed labour baseline for '+family);
- const saved=config.styleBaselines?.[family]||(family==='combination'?config.styleBaselines?.victorian:null)||{},number=(key,fallback,zero=false)=>{const n=Number(saved[key]);return saved[key]!==''&&saved[key]!=null&&Number.isFinite(n)&&(zero?n>=0:n>0)?n:fallback;};
- return {days:number('days',base.days),areaM2:number('areaM2',base.areaM2),incrementDaysPerM2:number('incrementDaysPerM2',.03,true)};
+ const styleSettings=config.styleBaselines?.[family];
+ const saved=styleSettings||(family==='combination'?config.styleBaselines?.victorian:null)||{},number=(key,fallback,zero=false)=>{const n=Number(saved[key]);return saved[key]!==''&&saved[key]!=null&&Number.isFinite(n)&&(zero?n>=0:n>0)?n:fallback;};
+ const settings={days:number('days',base.days),areaM2:number('areaM2',base.areaM2),incrementDaysPerM2:number('incrementDaysPerM2',.03,true)};
+ const thresholdNumber=(key,fallback,minimum)=>{
+  const raw=styleSettings?.[key],value=Number(raw);
+  return raw!=null&&raw!==''&&Number.isFinite(value)&&value>=minimum?value:fallback;
+ };
+ return {...settings,largeRoofEnabled:styleSettings?.largeRoofEnabled===true,
+  largeRoofThresholdM2:thresholdNumber('largeRoofThresholdM2',Math.max(20,settings.areaM2),.01),
+  largeRoofDaysPerM2:thresholdNumber('largeRoofDaysPerM2',.086,0)};
 }
 export function computeRoofLabour({widthMM,projectionMM,roofStyle='lean-to',config={},overrideDays}={}){
  const family=roofLabourFamily(roofStyle),base=resolveRoofLabourBaseline(family,config);
  const areaM2=Number(widthMM||0)*Number(projectionMM||0)/1e6,incrementDaysPerM2=base.incrementDaysPerM2,dayRate=Number(config.dayRate??300);
- const rawDays=base.days+Math.max(0,areaM2-base.areaM2)*incrementDaysPerM2;
+ const thresholdActive=base.largeRoofEnabled&&base.largeRoofThresholdM2>=base.areaM2;
+ const regularArea=thresholdActive?Math.min(areaM2,base.largeRoofThresholdM2):areaM2;
+ const largeRoofArea=thresholdActive?Math.max(0,areaM2-base.largeRoofThresholdM2):0;
+ const rawDays=base.days+Math.max(0,regularArea-base.areaM2)*incrementDaysPerM2+largeRoofArea*(base.largeRoofDaysPerM2??0);
  const override=Number(overrideDays),days=Number.isFinite(override)&&override>0?override:rawDays;
  return {areaM2,referenceAreaM2:base.areaM2,minimumDays:base.days,incrementDaysPerM2,complexity:days,rawDays,days,labourDays:days,labourCost:days*dayRate,dayRate,roofStyle:family};
 }

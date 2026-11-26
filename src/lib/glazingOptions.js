@@ -9,12 +9,17 @@ export const roofVentOptions = [
   { widthMM: 780, heightMM: 980, finish: 'Pine', code: 'DVYM4AB900', cost: 183.73 },
   { widthMM: 780, heightMM: 980, finish: 'White Painted', code: 'AAYM4AB910', cost: 202.20 },
   { widthMM: 780, heightMM: 980, finish: 'PVC', code: 'APYM4AB900', cost: 238.31 },
+  { widthMM: 660, heightMM: 1180, finish: 'Pine', code: 'VENT6601180PINE', supplierCodePending: true, cost: '' },
+  { widthMM: 660, heightMM: 1180, finish: 'White Painted', code: 'VENT6601180WHITE', supplierCodePending: true, cost: '' },
+  { widthMM: 660, heightMM: 1180, finish: 'PVC', code: 'VENT6601180PVC', supplierCodePending: true, cost: '' },
+  { widthMM: 660, heightMM: 1180, finish: 'Confirm finish', code: 'VENT6601180', supplierCodePending: true, legacy: true, cost: '' },
 ];
 
 export const slateFlashing = [
   { widthMM: 550, heightMM: 780, code: 'SFXC2A', cost: 42.52 },
   { widthMM: 550, heightMM: 980, code: 'SFXC4A', cost: 44.77 },
   { widthMM: 780, heightMM: 980, code: 'SFXM4A', cost: 48.67 },
+  { widthMM: 660, heightMM: 1180, code: 'FLASHING6601180', supplierCodePending: true, cost: '' },
 ];
 
 export const glazingDimensions = ({ widthMM, heightMM }) => `${widthMM} × ${heightMM} mm`;

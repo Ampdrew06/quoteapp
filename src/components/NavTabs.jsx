@@ -40,7 +40,7 @@ export default function NavTabs() {
   // Shared administration pages return to the roof being worked on.
   const shared=['/quotes','/jobs','/schedule','/customers','/materials','/my-quotes'].some(p=>pathname===p||pathname.startsWith(p+'/'));
   const family=shared?readRoofNavigation():routeFamily;
-  if(family==='double-edwardian'&&isAdminUser())return <DoubleEdwardianNavigation showScope={!shared}/>;
+  if(family==='double-edwardian'&&isAdminUser())return <DoubleEdwardianNavigation showScope={!shared&&!/\/(quotation|order-form)\/?$/.test(pathname)}/>;
   if(family==='gable')return <GableNavigation/>;
   if(family==='edwardian')return <EdwardianNavigation/>;
   if(family==='victorian-hipped')return <VictorianHippedNavigation/>;

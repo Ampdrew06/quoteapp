@@ -17,9 +17,18 @@ import VictorianHippedCustomerPlan from '../victorian-hipped/VictorianHippedCust
 import PlanDiagramHippedLeanTo from '../../components/PlanDiagramHippedLeanTo';
 import PlanDiagramLeanTo from '../../components/PlanDiagramLeanTo';
 
-// Add the Double Hipped Edwardian quotation and editable outline after its Manufacture Book is complete.
+import {buildDoubleEdwardianGeometry} from '../../lib/geometry/doubleEdwardianGeometry';
+import {DoubleEdwardianPlan} from '../double-edwardian/DoubleEdwardianDesign';
+
 const builders={gable:[buildGableGeometry,GableCustomerPlan],edwardian:[buildEdwardianGeometry,EdwardianCustomerPlan],victorian:[buildVictorianGeometry,VictorianCustomerPlan],'victorian-five':[buildVictorianFiveGeometry,VictorianCustomerPlan],'victorian-hipped':[buildVictorianHippedGeometry,VictorianHippedCustomerPlan]};
-export function documentPlan(family,inputs,materials,{separateOutlineStrokes=false}={}) {
+export function documentPlan(family,inputs,materials,{separateOutlineStrokes=false,valleyMaterials}={}) {
+ if(family==='double-edwardian'){
+  const geometry=buildDoubleEdwardianGeometry(inputs);
+  const valleyLabel=valleyMaterials?.valley_epdm_included
+   ? (valleyMaterials.valley_osb_included?'Rear valley · EPDM and OSB':'Rear valley · EPDM')
+   : valleyMaterials?.valley_osb_included?'Rear valley · OSB':'Rear valley';
+  return {geometry,drawing:geometry.valid?<DoubleEdwardianPlan geometry={geometry} separateOutlineStrokes={separateOutlineStrokes} valleyLabel={valleyLabel} customerDocument/>:null};
+ }
  if (builders[family]) {
   const [build,Plan]=builders[family];
   const geometry=build({inputs,materials});
@@ -54,7 +63,8 @@ export function documentPlan(family,inputs,materials,{separateOutlineStrokes=fal
   leftWall,rightWall,leftOverhangMM:leftOH,rightOverhangMM:rightOH,materials:m});
  const c=central?buildCentralBossDesign({inputs:{...i,widthMM:iw,projMM:ip,pitchDeg,soffit_mm:soffit},materials:m}):null;
  const externalWidthMM=c?.valid?c.externalWidthMM:geometry.externalWidthMM;
- return {geometry,drawing:<PlanDiagramHippedLeanTo {...common} roofVentOpenings={buildHippedLeanToVentLayout(geometry,i.hippedVentQuantities).openings} separateOutlineStrokes={separateOutlineStrokes} isAdmin bossArrangement={bossArrangement} hippedSides={hippedSides}
+ const roofVentLayout=buildHippedLeanToVentLayout(geometry,i.hippedVentQuantities);
+ return {geometry,roofVentLayout,drawing:<PlanDiagramHippedLeanTo {...common} roofVentOpenings={roofVentLayout.openings} separateOutlineStrokes={separateOutlineStrokes} isAdmin bossArrangement={bossArrangement} hippedSides={hippedSides}
   leftHipWidth={central?iw/2:geometry.leftPitchDerivedHipWidthMM??Number(i.leftHipWidthMM??1000)}
   rightHipWidth={central?iw/2:geometry.rightPitchDerivedHipWidthMM??Number(i.rightHipWidthMM??1000)}
   frontRafterLayout={geometry.frontRafterLayoutV2} leftSidePitchDeg={central?c?.sidePitchDeg:geometry.leftSidePitchDeg}

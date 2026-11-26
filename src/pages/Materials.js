@@ -1225,10 +1225,10 @@ setHasUnsavedChanges(false);
       <tr><th>Element</th><th>Supplier code</th><th>Cost (£ ex VAT)</th></tr>
     </thead>
     <tbody>
-      {glazingElements.map(({ key, label, code, cost }) => (
+      {glazingElements.map(({ key, label, code, cost, supplierCodePending }) => (
         <tr key={key}>
           <td>{label}</td>
-          <td>{code || "—"}</td>
+          <td>{supplierCodePending ? "To confirm" : code || "—"}</td>
           <td>
             <input
               aria-label={`${label} cost`}

@@ -94,7 +94,11 @@ const round = (v, dp = 0) => {
   return Math.round((Number(v) || 0) * p) / p;
 };
 
-  export default function LeanToLanding() {
+function readCustomerVentSupply() {
+ try {return JSON.parse(localStorage.getItem('leanToInputs')||'{}')?.customerSuppliesVents===true;}
+ catch {return false;}
+}
+export default function LeanToLanding() {
   const [editingRecord,setEditingRecord]=useState(()=>readActiveDesignRecord('lean-to')); 
 const isMobile = window.innerWidth < 600;
 
@@ -777,6 +781,7 @@ const persistInputs = (opts = {}) => {
   roofVentOffsetsMM:roofStyle==='leanTo'?roofVentOffsetsMM:null,
   roofWindowVents:ventPricing.count||null,
   ventSpec:ventPricing.specification||null,
+  customerSuppliesVents,
   frameThicknessMM,side_frame_thickness_mm:frameThicknessMM,frame_on_mm:frameThicknessMM,
   summaryAddedItems: readSummaryAddedItems(),
   summaryPricingState: readSummaryPricingState(),
@@ -1116,7 +1121,8 @@ const coveringPricingError = ventLayout.error || hippedVentLayout.errors.join(" 
 const universalMaterialsCostForPricing = summaryMaterials.materialsCostForPricing;
 
 const activeRoofVents=roofStyle==='leanTo'?roofVentQuantities:hippedVentQuantitiesByProduct(hippedVentQuantities);
-const ventPricing=useMemo(()=>calculateRoofVentPricing(activeRoofVents,m,pitchDeg),[activeRoofVents,m,pitchDeg]);
+const customerSuppliesVents=readCustomerVentSupply();
+const ventPricing=useMemo(()=>calculateRoofVentPricing(activeRoofVents,m,pitchDeg,customerSuppliesVents),[activeRoofVents,m,pitchDeg,customerSuppliesVents]);
 const pricing = useMemo(() => {
   const labourConfig = getLabourPricingConfig();
 
@@ -1677,6 +1683,7 @@ if (!isAdmin && !manualReference) {
   roofVentOffsetsMM:roofStyle==='leanTo'?roofVentOffsetsMM:null,
   roofWindowVents:ventPricing.count||null,
   ventSpec:ventPricing.specification||null,
+  customerSuppliesVents,
   frameThicknessMM,side_frame_thickness_mm:frameThicknessMM,frame_on_mm:frameThicknessMM,
   summaryAddedItems: readSummaryAddedItems(),
   summaryPricingState: readSummaryPricingState(),
@@ -3078,7 +3085,7 @@ title={
     <div>
       Subtotal: <b>£{(pricing.net ?? 0).toFixed(2)}</b>
     </div>
-    {ventPricing.count>0&&<div>Roof vents included: £{ventPricing.net.toFixed(2)} ex VAT</div>}
+    {ventPricing.count>0&&<div>{ventPricing.openingNote??`Roof vents included: £${(ventPricing.net??0).toFixed(2)} ex VAT`}</div>}
     <div>
       VAT ({((pricing.vatRate ?? 0) * 100).toFixed(0)}%): £{(pricing.vat ?? 0).toFixed(2)}
     </div>

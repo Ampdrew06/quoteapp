@@ -18,7 +18,7 @@ export default function RoofVentOptions({ quantities, onChange, pricing, layout,
       Size and finish{' '}
       <select style={{ ...inputStyle, display: 'block' }} value={selected} onChange={event => setSelected(event.target.value)}>
         <option value="">Select a roof vent</option>
-        {roofVentOptions.map(option => <option key={option.code} value={option.code}>{roofVentLabel(option)}</option>)}
+        {roofVentOptions.filter(option => !option.legacy).map(option => <option key={option.code} value={option.code}>{roofVentLabel(option)}</option>)}
       </select>
     </label>{' '}
     <button type="button"

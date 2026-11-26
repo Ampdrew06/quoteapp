@@ -21,7 +21,7 @@ export function buildVictorianHippedQuotation(args) {
  for (const [id, selection] of Object.entries(selected)) {
   const facet = facets.find(item => item.id === id);
   const pitch = facet ? Math.round(facet.pitchDeg * 1e8) / 1e8 : 15;
-  const result = calculateRoofVentPricing(selection, args.materials, pitch);
+  const result = calculateRoofVentPricing(selection, args.materials, pitch, args.inputs.customerSuppliesVents);
   if (!result.count) continue;
   const label = victorianVentFacetLabel(id);
   specifications.push(`${label} — ${result.specification}`);
@@ -32,7 +32,7 @@ export function buildVictorianHippedQuotation(args) {
    if (Number.isSafeInteger(quantity) && quantity > 0) quantities[code] = (quantities[code] ?? 0) + quantity;
   }
  }
- const ventPricing = calculateRoofVentPricing(quantities, args.materials, 15);
+ const ventPricing = calculateRoofVentPricing(quantities, args.materials, 15, args.inputs.customerSuppliesVents);
  ventPricing.specification = specifications.join('; ');
  if (errors.length || ventPricing.error) {
   return {...quotation, valid:false, ready:false, ventPricing, errors:errors.length ? errors : [ventPricing.error]};

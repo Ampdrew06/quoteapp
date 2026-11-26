@@ -80,7 +80,7 @@ const jointsFromRunMM = (run_mm, piece_mm = 5000) =>
 // ---------- component ----------
 function glazingChecklistRows(inputs, layout) {
   if (!layout.openings.length) return [];
-  return roofVentSupplies(inputs.roofVentQuantities).map(({key, label, quantity}) => ({
+  return (inputs.customerSuppliesVents===true?[]:roofVentSupplies(inputs.roofVentQuantities)).map(({key, label, quantity}) => ({
     key, item: label, qty: quantity, units: 'Ea',
   }));
 }

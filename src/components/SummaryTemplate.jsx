@@ -15,8 +15,34 @@ export function SummaryElementSection({title,rows=[],totals={},showChargeable=fa
 export function LabourStyleControls({labour={},config={},onChange}){
  const [style,setStyle]=useState(labour.roofStyle&&roofLabourBaselines[labour.roofStyle]?labour.roofStyle:'lean-to');
  const settings=resolveRoofLabourBaseline(style,config);
- const commit=(key,e)=>{const raw=e.target.value,n=Number(raw),valid=raw!==''&&Number.isFinite(n)&&(key==='incrementDaysPerM2'?n>=0:n>0);if(!valid){e.target.value=settings[key];return;}onChange({styleBaselines:{...config.styleBaselines,[style]:{...settings,[key]:n}}});};
- return <details className="sfo-style-settings"><summary>Complexity factors by roof style</summary><label className="sfo-row"><span>Roof style</span><select aria-label="Labour roof style" value={style} onChange={e=>setStyle(e.target.value)}>{Object.keys(roofLabourBaselines).map(key=><option key={key} value={key}>{roofLabourLabels[key]}</option>)}</select></label>{[['Baseline team-days','days'],['Reference area (m²)','areaM2'],['Additional days per m²','incrementDaysPerM2']].map(([label,key])=><label className="sfo-row" key={key}><span>{label}</span><input key={style+key+settings[key]} aria-label={label} type="number" step="0.01" min={key==='incrementDaysPerM2'?0:.01} defaultValue={settings[key]} onBlur={e=>commit(key,e)} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/></label>)}<p className="sfo-muted">Changes save when you leave a field and apply to this style on this browser. A quote-specific days override takes precedence.</p></details>;
+ const save=(key,value)=>onChange({styleBaselines:{...config.styleBaselines,[style]:{...settings,[key]:value}}});
+ const fields=[
+  ['Baseline team-days','days',0.01,0.01],
+  ['Reference area (m²)','areaM2',0.01,0.01],
+  ['Additional days per m²','incrementDaysPerM2',0,0.01],
+ ];
+ if(settings.largeRoofEnabled)fields.push(
+  ['Large roof threshold (m²)','largeRoofThresholdM2',settings.areaM2,0.01],
+  ['Days per m² above threshold','largeRoofDaysPerM2',0,0.001],
+ );
+ const commit=(key,min,event)=>{
+  const input=event.currentTarget,value=input.valueAsNumber;
+  if(!Number.isFinite(value)||value<min){
+   input.value=settings[key];
+   return;
+  }
+  save(key,value);
+ };
+ return <details className="sfo-style-settings">
+  <summary>Complexity factors by roof style</summary>
+  <label className="sfo-row"><span>Roof style</span><select aria-label="Labour roof style" value={style} onChange={e=>setStyle(e.target.value)}>{Object.keys(roofLabourBaselines).map(key=><option key={key} value={key}>{roofLabourLabels[key]}</option>)}</select></label>
+  <label><input type="checkbox" checked={settings.largeRoofEnabled} onChange={e=>save('largeRoofEnabled',e.target.checked)}/> Use a separate labour rate above a size threshold</label>
+  {fields.map(([label,key,min,step])=><label className="sfo-row" key={key}><span>{label}</span><input key={style+key+settings[key]} aria-label={label} type="number" step={step} min={min} defaultValue={settings[key]} onBlur={e=>commit(key,min,e)} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/></label>)}
+  {settings.largeRoofEnabled&&(settings.largeRoofThresholdM2<settings.areaM2
+   ?<p role="status">Set the large roof threshold at or above the reference area to apply the second rate.</p>
+   :<p className="sfo-muted">The second rate applies only to square metres above the threshold.</p>)}
+  <p className="sfo-muted">Changes save when you leave a field and apply to this style on this browser. A quote-specific days override takes precedence.</p>
+ </details>;
 }
 export function SummaryPricingOverview({baseCost,materialsCost,materialsWeight,installedWeight,plasterboardQty,labour={},delivery={},pricing={},labourConfig={},deliveryConfig={},markupConfig={},overrideDays='',onLabourConfig,onDeliveryConfig,onMarkupConfig,onOverride,admin=true,sellingPriceReady=true,sellingPriceMessage,children}){
  const contribution=quotationProfit(pricing,materialsCost,labour.labourCost,delivery.deliveryCost),margin=pricing.net?contribution/pricing.net*100:0;

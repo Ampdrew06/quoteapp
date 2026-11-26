@@ -34,7 +34,7 @@ export function buildGableQuotation({inputs={},materials={},customer=null,labour
   }
   if (descriptions.length) specification.push(`${label} — ${descriptions.join(', ')}`);
  }
- const vents = calculateRoofVentPricing(quantities, materials, model.audits.geometry.pitchDeg);
+ const vents = calculateRoofVentPricing(quantities, materials, model.audits.geometry.pitchDeg, inputs.customerSuppliesVents);
  if (!vents.count) return quotation;
  const ventPricing = {...vents,specification:specification.join('; ')};
  if (vents.error) return {...quotation,valid:false,ready:false,ventPricing,errors:[vents.error]};

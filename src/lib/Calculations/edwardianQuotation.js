@@ -10,7 +10,7 @@ export function buildEdwardianQuotation(args){
  for(const side of ['left','front','right']){
   const selection=args.inputs.edwardianVentQuantities[side];
   const pitch=side==='front'?geometry.frontPitchDeg:geometry.pitchDeg;
-  const result=calculateRoofVentPricing(selection,args.materials,Math.round(pitch*1e8)/1e8);
+  const result=calculateRoofVentPricing(selection,args.materials,Math.round(pitch*1e8)/1e8,args.inputs.customerSuppliesVents);
   if(!result.count)continue;
   const label=side[0].toUpperCase()+side.slice(1)+' slope';
   specifications.push(`${label} — ${result.specification}`);
@@ -21,8 +21,8 @@ export function buildEdwardianQuotation(args){
   }
  }
  if(!specifications.length)return q;
- const vents={...calculateRoofVentPricing(quantities,args.materials,15),specification:specifications.join('; ')};
- if(errors.length||vents.error)return {...q,valid:false,ready:false,errors:errors.length?errors:[vents.error]};
+ const vents={...calculateRoofVentPricing(quantities,args.materials,15,args.inputs.customerSuppliesVents),specification:specifications.join('; ')};
+ if(errors.length||vents.error)return {...q,valid:false,ready:false,ventPricing:vents,errors:errors.length?errors:[vents.error]};
  return {...q,ventPricing:vents,pricing:addRoofVentPricing(q.pricing,vents)};
 }
 
