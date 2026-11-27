@@ -27,7 +27,7 @@ function ventFacetCentres(length,openings){
 // Distances are plan centres on the internal outline, not manufacturing cuts.
 export function buildDoubleEdwardianMembers(g,overrides={},ventQuantities={},ventCentres={},pairedFrontVents=false){
  const w=g.widthMM,p=g.projectionMM,d=Math.min(w,p)/2;
- const horizontal=w>=p;
+ const horizontal=g.ridgeParallelToFront??(w>=p);
  const ridgeLow=horizontal?g.ridge[0].x:g.ridge[0].y;
  const ridgeHigh=horizontal?g.ridge[1].x:g.ridge[1].y;
  // Set out towards each corner from the ridge-end support at 665 mm.
@@ -48,10 +48,10 @@ export function buildDoubleEdwardianMembers(g,overrides={},ventQuantities={},ven
   const acrossWidth=f.id==='front'||f.id==='rear';
   const alongRidge=acrossWidth===horizontal;
   const low=alongRidge?ridgeLow:d,high=alongRidge?ridgeHigh:d;
-  const depth=alongRidge?d:horizontal?(f.id==='left'?g.ridge[0].x:w-g.ridge[1].x):d;
+  const depth=alongRidge?d:horizontal?(f.id==='left'?g.ridge[0].x:w-g.ridge[1].x):(f.id==='rear'?ridgeLow:p-ridgeHigh);
   const leftRun=low,rightRun=f.length-high;
-  const adjacentLeft=alongRidge?d:horizontal?depth:ridgeLow;
-  const adjacentRight=alongRidge?d:horizontal?depth:p-ridgeHigh;
+  const adjacentLeft=alongRidge?(horizontal?d:ridgeLow):horizontal?depth:ridgeLow;
+  const adjacentRight=alongRidge?(horizontal?d:p-ridgeHigh):horizontal?depth:p-ridgeHigh;
   const runAt=t=>depth*Math.min(t/leftRun,(f.length-t)/rightRun,1);
   const hasTrussRun=high-low>EPS;
   const first=low+offset,last=high-offset;

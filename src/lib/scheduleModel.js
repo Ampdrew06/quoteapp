@@ -5,6 +5,9 @@ export const scheduleStatuses=['Not Started','In Production','Complete','Schedul
 export const blankScheduleEntry={customerId:'',customerName:'',reference:'',jobNumber:'',areaM2:'',widthMM:'',projectionMM:'',fasciaColour:'',soffitColour:'',gutterDescription:'',deliveryAddress:'',deliveryContact:'',aFrameNet:'',style:'',tiles:'',provisional:false,delivered:false,status:'Not Started',deliveryDate:'',netCost:'',netSell:'',grossSell:'',deposit:'',otherPaid:'',invoiced:false,dueDate:'',bookDone:false,vent:'',aFrame:'',labour:'',materialsCost:'',deliveryCost:'',regs:'',notes:'',archived:false};
 export const moneyNumber=v=>v===''||v==null||!Number.isFinite(Number(v))?null:Number(v);
 const round=v=>Math.round((v+Number.EPSILON)*100)/100;
+function totalComponentCost(materials,labour,delivery){
+ return [materials,labour,delivery].every(value=>value!==null)?round(materials+labour+delivery):null;
+}
 export function localDate(date=new Date()){return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;}
 export function validDate(v){if(!/^\d{4}-\d{2}-\d{2}$/.test(v||''))return false;const d=new Date(v+'T12:00:00Z');return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===v;}
 export function jobScheduleEntry(job){
@@ -13,11 +16,19 @@ export function jobScheduleEntry(job){
  const omitted=new Set(documentSupplyNotes(job,designFamily(job)).notIncluded.map(({section})=>section));
  const materials=moneyNumber(p.materialsCost),labour=moneyNumber(p.labourCost),delivery=moneyNumber(p.delivery);
  const base=moneyNumber(p.baseCost),net=moneyNumber(p.net??s.net),gross=moneyNumber(p.gross??s.gross);
- return {...blankScheduleEntry,widthMM:i.widthMM??'',projectionMM:i.projMM??'',fasciaColour:i.fasciaColour||i.plasticsColour||'',soffitColour:i.soffitColour||i.fasciaColour||i.plasticsColour||'',gutterDescription:omitted.has('gutters')?'Not Included':[i.gutterColour,i.gutterProfile].filter(Boolean).join(' / '),deliveryAddress:address.deliveryAddress||i.deliveryPostcode||'',deliveryContact:[address.contactName,address.contactPhone].filter(Boolean).join(' · '),customerId:job.customer_id||(i.selectedCustomerId==='retail'?'retail':''),customerName:job.customer_name||(i.selectedCustomerId==='retail'?'Retail':''),reference:job.manual_reference||i.customerReference||'',jobNumber:String(job.job_number||''),style:quoteStyleLabel(job),tiles:omitted.has('tiles')?'Not Included':[i.tileProductId||i.tileSystem,i.tileColour||i.tileColor].filter(Boolean).join(' / '),deliveryDate:validDate(job.requested_delivery_date)?job.requested_delivery_date:'',netSell:net??'',grossSell:gross??'',netCost:base!==null&&delivery!==null?round(base+delivery):materials!==null&&labour!==null&&delivery!==null?round(materials+labour+delivery):'',labour:labour??'',materialsCost:materials??'',deliveryCost:delivery??''};
+ return {...blankScheduleEntry,widthMM:i.widthMM??'',projectionMM:i.projMM??'',fasciaColour:i.fasciaColour||i.plasticsColour||'',soffitColour:i.soffitColour||i.fasciaColour||i.plasticsColour||'',gutterDescription:omitted.has('gutters')?'Not Included':[i.gutterColour,i.gutterProfile].filter(Boolean).join(' / '),deliveryAddress:address.deliveryAddress||i.deliveryPostcode||'',deliveryContact:[address.contactName,address.contactPhone].filter(Boolean).join(' · '),customerId:job.customer_id||(i.selectedCustomerId==='retail'?'retail':''),customerName:job.customer_name||(i.selectedCustomerId==='retail'?'Retail':''),reference:job.manual_reference||i.customerReference||'',jobNumber:String(job.job_number||''),style:quoteStyleLabel(job),tiles:omitted.has('tiles')?'Not Included':[i.tileProductId||i.tileSystem,i.tileColour||i.tileColor].filter(Boolean).join(' / '),deliveryDate:validDate(job.requested_delivery_date)?job.requested_delivery_date:'',netSell:net??'',grossSell:gross??'',netCost:moneyNumber(p.netCost)??totalComponentCost(materials,labour,delivery)??(base!==null&&delivery!==null?round(base+delivery):''),labour:labour??'',materialsCost:materials??'',deliveryCost:delivery??''};
 }
 function mergeJobScheduleEntry(job, stored = {}) {
  const defaults=jobScheduleEntry(job);
  const entry={...defaults,...stored};
+ for(const field of ['materialsCost','labour','deliveryCost']){
+  if(moneyNumber(entry[field])===null)entry[field]=defaults[field];
+ }
+ if(moneyNumber(stored.netCost)===null){
+  const costFields=['materialsCost','labour','deliveryCost'];
+  const hasOverrides=costFields.some(field=>moneyNumber(entry[field])!==moneyNumber(defaults[field]));
+  entry.netCost=(hasOverrides?totalComponentCost(...costFields.map(field=>moneyNumber(entry[field]))):null)??defaults.netCost;
+ }
  for(const field of ['tiles','gutterDescription']){
   if(defaults[field]==='Not Included'||entry[field]==='Not Included')entry[field]=defaults[field];
  }
@@ -32,7 +43,7 @@ export function combineSchedule(jobs,records){
  return result;
 }
 export function scheduleAmounts(e){
- const net=moneyNumber(e.netSell),cost=moneyNumber(e.netCost),gross=moneyNumber(e.grossSell),deposit=moneyNumber(e.deposit)||0,paid=moneyNumber(e.otherPaid)||0;
+ const net=moneyNumber(e.netSell),cost=moneyNumber(e.netCost)??totalComponentCost(moneyNumber(e.materialsCost),moneyNumber(e.labour),moneyNumber(e.deliveryCost)),gross=moneyNumber(e.grossSell),deposit=moneyNumber(e.deposit)||0,paid=moneyNumber(e.otherPaid)||0;
  const contribution=net===null||cost===null?null:round(net-cost);
  return {net,cost,gross,contribution,margin:net>0&&contribution!==null?contribution/net*100:null,outstanding:gross===null?null:round(Math.max(0,gross-deposit-paid)),deposit,paid,credit:gross===null?null:round(Math.max(0,deposit+paid-gross))};
 }

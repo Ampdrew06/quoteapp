@@ -20,7 +20,7 @@ import {buildDoubleEdwardianGeometry,doubleEdwardianDefaults} from '../../lib/ge
 const KEY='doubleEdwardianGeometryDraft';
 const mm=n=>Number(n.toFixed(1));
 const card={border:'1px solid #e5e7eb',borderRadius:12,padding:12,marginTop:16,background:'#fff'};
-export function DoubleEdwardianPlan({geometry:g,valleyFinish,valleyLabel,customerDocument=false,onMoveVent,separateOutlineStrokes=false,manufacture=false}){
+export function DoubleEdwardianPlan({geometry:g,valleyFinish,onMoveVent,separateOutlineStrokes=false,manufacture=false}){
  if(!g?.valid||!g.layout?.hangers)return null;
  const width=940;
  const s=Math.min(720/g.externalWidthMM,490/g.externalProjectionMM);
@@ -38,9 +38,9 @@ export function DoubleEdwardianPlan({geometry:g,valleyFinish,valleyLabel,custome
  <QuotationOutline editable={separateOutlineStrokes} x={x(-g.extensionMM)} y={y(0)} width={g.externalWidthMM*s} height={g.externalProjectionMM*s} fill="#f8fafc" stroke="#94a3b8"/>
  <QuotationOutline editable={separateOutlineStrokes} x={x(0)} y={y(0)} width={g.widthMM*s} height={g.projectionMM*s} fill="none" stroke="#111827" strokeWidth="2"/>
  <QuotationOutline editable={separateOutlineStrokes} x={left} y={bandTop} width={g.externalWidthMM*s} height="20" fill="none" stroke="#111827"/>
- <text x={width/2} y={bandTop+10} dominantBaseline="central" textAnchor="middle" fontSize="11">{valleyLabel??(valleyFinish==='epdm'?'EPDM Rubber/OSB Valley':'OSB Valley')}</text>
- {g.layout.members.map(r=><g key={r.id}>{line(r.start,r.end,r.kind==='Hip'?'#111827':g.layout.groups.find(f=>f.id===r.facet)?.ventSupportCentresMM?.some(p=>Math.abs(p-r.positionMM)<0.01)?'#0f766e':'#2563eb',r.kind==='Hip'?2:1.3)}{!customerDocument&&<text x={x((r.start.x+r.end.x)/2)+5} y={y((r.start.y+r.end.y)/2)-5} fontSize="10" fill={r.kind==='Hip'?'#111827':'#2563eb'}>{r.id}</text>}</g>)}{line(...g.ridge)}{!customerDocument&&g.layout.ridge&&<text x={x((g.ridge[0].x+g.ridge[1].x)/2)+8} y={y((g.ridge[0].y+g.ridge[1].y)/2)-8} fontSize="10" fill="#111827">{g.layout.ridge.id}</text>}
- {!customerDocument&&g.layout.groups.map(f=>{
+ <text x={width/2} y={bandTop+10} dominantBaseline="central" textAnchor="middle" fontSize="11">{valleyFinish==='epdm'?'EPDM Rubber/OSB Valley':'OSB Valley'}</text>
+ {g.layout.members.map(r=><g key={r.id}>{line(r.start,r.end,r.kind==='Hip'?'#111827':g.layout.groups.find(f=>f.id===r.facet)?.ventSupportCentresMM?.some(p=>Math.abs(p-r.positionMM)<0.01)?'#0f766e':'#2563eb',r.kind==='Hip'?2:1.3)}<text x={x((r.start.x+r.end.x)/2)+5} y={y((r.start.y+r.end.y)/2)-5} fontSize="10" fill={r.kind==='Hip'?'#111827':'#2563eb'}>{r.id}</text></g>)}{line(...g.ridge)}{g.layout.ridge&&<text x={x((g.ridge[0].x+g.ridge[1].x)/2)+8} y={y((g.ridge[0].y+g.ridge[1].y)/2)-8} fontSize="10" fill="#111827">{g.layout.ridge.id}</text>}
+ {g.layout.groups.map(f=>{
   if(!manufacture)return f.centresMM.map((t,index)=>{const a=f.point(t),left=f.id==='left',right=f.id==='right',rear=f.id==='rear';return <text key={f.id+t} x={x(a.x)+(left?-(10+index%2*18):right?10+index%2*18:0)} y={y(a.y)+(rear?-(25+index%2*12):f.id==='front'?16+index%2*12:3)} textAnchor={left?'end':right?'start':'middle'} fontSize="9" fill="#334155">{mm(t)}</text>;});
   const isSide=f.id==='left'||f.id==='right',isLeft=f.id==='left',isRear=f.id==='rear';
   const perimeter=[0,...f.centresMM,f.length];
@@ -117,7 +117,7 @@ export default function DoubleEdwardianDesign(){
  const quoteInputs={...inputs,tileColour:inputs.tileColour||defaultTileColour(inputs.tileProductId),fasciaColour:inputs.fasciaColour||(inputs.plasticsColour==='foiled'?'Foiled (unspecified)':'White'),gutterColour:inputs.gutterColour||'Black'};
  const patch=values=>setInputs(old=>({...old,...values}));
  const inputStyle={display:'block',width:'100%',height:34,padding:'5px 8px',border:'1px solid #d1d5db',borderRadius:8,boxSizing:'border-box'};
- const field=(label,key,type='number')=><label>{label}<input aria-label={label} style={inputStyle} type={type} min={type==='number'?0:undefined} step={type==='number'?'any':undefined} value={inputs[key]??''} onChange={e=>patch({[key]:e.target.value,...(['widthMM','projMM','pitchDeg','soffitMM','leftRidgeSetbackMM','rightRidgeSetbackMM'].includes(key)?{memberPositionsMM:undefined,doubleEdwardianVentCentres:undefined,summaryPricingState:undefined,...(['widthMM','projMM'].includes(key)?{leftRidgeSetbackMM:undefined,rightRidgeSetbackMM:undefined}:{})}:key==='deliveryPostcode'?{deliveryDistanceMiles:undefined,deliveryDistancePostcode:undefined}:{})})}/></label>;
+ const field=(label,key,type='number')=><label>{label}<input aria-label={label} style={inputStyle} type={type} min={type==='number'?0:undefined} step={type==='number'?'any':undefined} value={inputs[key]??''} onChange={e=>patch({[key]:e.target.value,...(['widthMM','projMM','pitchDeg','soffitMM','leftRidgeSetbackMM','rightRidgeSetbackMM','shortRidgeLengthMM'].includes(key)?{memberPositionsMM:undefined,doubleEdwardianVentCentres:undefined,summaryPricingState:undefined,...(['widthMM','projMM'].includes(key)?{leftRidgeSetbackMM:undefined,rightRidgeSetbackMM:undefined,ridgeMode:undefined,shortRidgeLengthMM:undefined}:{})}:key==='deliveryPostcode'?{deliveryDistanceMiles:undefined,deliveryDistancePostcode:undefined}:{})})}/></label>;
  const select=(label,key,options,onSelect=value=>patch({[key]:value}))=><label>{label}<select style={inputStyle} value={inputs[key]||(key==='fasciaColour'&&inputs.plasticsColour==='foiled'?'Foiled (unspecified)':options[0][0])} onChange={e=>onSelect(e.target.value)}>{options.map(([value,text])=><option key={value} value={value}>{text}</option>)}</select></label>;
  const colourOptions=names=>names.map(name=>[name,name]);
  const tileColours=tileColoursFor(inputs.tileProductId,inputs.tileColour);
@@ -135,6 +135,12 @@ export default function DoubleEdwardianDesign(){
  {select('Gutter profile','gutterProfile',[['square','Square'],['ogee','Ogee'],['round','Round']],value=>patch({gutterProfile:value,summaryPricingState:undefined}))}
  {select('Gutter colour','gutterColour',colourOptions(['Black','White','Anthracite','Brown']))}
  {field('Pitch (degrees)','pitchDeg')}
+ {Number(inputs.widthMM)>0&&Number(inputs.widthMM)===Number(inputs.projMM)&&<>
+  <label>Ridge layout<select aria-label="Ridge layout" style={inputStyle} value={inputs.ridgeMode??'automatic'} onChange={e=>patch({
+   ridgeMode:e.target.value,shortRidgeLengthMM:inputs.shortRidgeLengthMM||200,memberPositionsMM:undefined,doubleEdwardianVentCentres:undefined,summaryPricingState:undefined,
+  })}><option value="automatic">Automatic (point apex)</option><option value="short-front-to-rear">Short ridge, front to rear</option></select></label>
+  {inputs.ridgeMode==='short-front-to-rear'&&field('Ridge length (mm)','shortRidgeLengthMM')}
+ </>}
  {Number(inputs.widthMM)>Number(inputs.projMM)&&<>
   {field('Left ridge point from left frame (mm)','leftRidgeSetbackMM')}
   {field('Right ridge point from right frame (mm)','rightRidgeSetbackMM')}
@@ -148,6 +154,7 @@ export default function DoubleEdwardianDesign(){
  </fieldset>
  </div>
  {Number(inputs.widthMM)>Number(inputs.projMM)&&<small>Leave the ridge point setbacks blank for equal pitches. Changing a setback moves the locked boss truss and resets manual member and vent positions.{g.valid&&` Side pitches: ${g.facetPitches.left.toFixed(2)}° left, ${g.facetPitches.right.toFixed(2)}° right.`}</small>}
+ {g.valid&&g.shortRidge&&<p><small>Rear pitch {g.facetPitches.rear.toFixed(1)}°. Check ridge-end connections and covering details before manufacture.</small></p>}
  {inputs.tileProductId==='metrotileShingle'&&<div style={{marginTop:12}}>
  <label>Metrotile supplier carriage (£, ex VAT)
  <input aria-label="Metrotile supplier carriage (£, ex VAT)" style={{...inputStyle,maxWidth:220}} type="number" min="0" step="0.01"

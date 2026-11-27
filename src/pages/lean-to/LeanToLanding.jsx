@@ -1778,6 +1778,10 @@ if (!isAdmin && !manualReference) {
     gross: Number((pricing.gross ?? 0).toFixed(2)),
   };
 
+  const materialsCost = Number((summaryMaterials.materialsCostForPricing + (ventPricing.cost ?? 0)).toFixed(2));
+  const labourCost = Number(pricing.labourCost.toFixed(2));
+  const delivery = Number(pricing.delivery.toFixed(2));
+
   const record = {
     quote_number: nextQuoteNumber,
 manual_reference: manualReference,
@@ -1790,7 +1794,10 @@ manual_reference: manualReference,
     status: "quote",
     inputs_json: normalizeBossArrangementInputs({...JSON.parse(localStorage.getItem('leanToInputs')||'{}'),...payload}),
     pricing_json: {
-      materialsCost: Number((summaryMaterials.materialsCostForPricing+(ventPricing.cost??0)).toFixed(2)),
+      materialsCost,
+      labourCost,
+      delivery,
+      netCost: Number((materialsCost + labourCost + delivery).toFixed(2)),
       materialSections: {...summaryMaterials.pricingSections,...(ventPricing.count?{glazing:ventPricing.cost}:{})},
       ...(ventPricing.count?{roofVents:ventPricing}:{}),
       vatRate: pricing.vatRate,

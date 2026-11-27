@@ -35,8 +35,9 @@ export function roofDocumentData(record,customer,geometry={},family,{includeOrde
  const cover=present(i.internalRoofCover,i.internalCover,'Not Included');
  const excludedSections=new Set(supply.notIncluded.map(item=>item.section));
  const product=products[i.tileProductId??i.tileSystem??i.tile_system];
- const profile=present(i.gutterProfile,i.gutter_profile);
- const gutter=profile==='none'?'None':present([titleCase(i.gutterColour??i.gutterColor??i.gutter_color),titleCase(profile)].filter(Boolean).join(' ')+(profile?' (Round Pipe)':''),'—');
+ // Double Hipped Edwardian uses square guttering when a saved design omits the profile.
+ const profile=present(i.gutterProfile,i.gutter_profile,family==='double-edwardian'?'square':undefined);
+ const gutter=String(profile).trim().toLowerCase()==='none'?'None':present([titleCase(i.gutterColour??i.gutterColor??i.gutter_color),titleCase(profile)].filter(Boolean).join(' ')+(profile?' (Round Pipe)':''),'—');
  return {
   name:present(record.customer_name,customer?.name,'—'),reference:present(record.manual_reference,i.customerReference,i.quoteRef,'—'),
   quote:record.quote_number,job:record.job_number,processed:date(record.created_at),
@@ -112,7 +113,7 @@ function Quotation({data:d,drawing,preview,survey}){
    <header className="rd-company"><img className="rd-quotation-logo" src={logo} alt="Timberlite"/><strong>Timberlite Ltd.</strong><p>Unit 2, The Sidings Business Park<br/>Freightliner Road<br/>Hull<br/>HU3 4XA<br/>Tel: 01482 609310<br/>andrew@timberlite.biz<br/>www.timberlite.biz</p></header>
    <h2>ORDER DETAILS</h2>
    <Details rows={[[ 'Quote No',d.quote],...(d.job?[['Job No',d.job]]:[]),['Processed Date',d.processed],['Customer',d.name],['Reference',d.reference]]}/>
-   <Details rows={[[d.tilesNotIncluded?'Tiles':`${d.product} Colour`,d.colour],['Fascia/Soffit Colour',d.fascia],[d.gutter==='Not Included'?'Gutters':'Gutter Colour',d.gutter],['Roof internal sizes',`${d.width} × ${d.projection}`],['Top of frame to top of ridge',d.height],['Main Pitch',d.pitch!=null?`${Number(d.pitch).toFixed(1)}°`:'—'],['Roof internal cover',d.cover]]}/>
+   <Details rows={[[d.tilesNotIncluded?'Tiles':`${d.product} Colour`,d.colour],['Fascia/Soffit Colour',d.fascia],['Guttering',d.gutter],['Roof internal sizes',`${d.width} × ${d.projection}`],['Top of frame to top of ridge',d.height],['Main Pitch',d.pitch!=null?`${Number(d.pitch).toFixed(1)}°`:'—'],['Roof internal cover',d.cover]]}/>
    <h3>Roof Price:</h3><div className="rd-price"><Prices data={d}/></div>
    {preview}
   </aside>

@@ -24,6 +24,6 @@ export function internalDoubleEdwardianLaths(g,surface){
  const rows=[];
  const span=(points,axis,value)=>{const hits=[];for(let i=0;i<points.length;i++){const a=points[i],b=points[(i+1)%points.length],other=axis==='x'?'y':'x';if(Math.abs(a[axis]-b[axis])<1e-7){if(Math.abs(value-a[axis])<1e-7)hits.push(a[other],b[other]);}else if(value>=Math.min(a[axis],b[axis])-1e-7&&value<=Math.max(a[axis],b[axis])+1e-7){const t=(value-a[axis])/(b[axis]-a[axis]);hits.push(a[other]+t*(b[other]-a[other]));}}return hits.length?Math.max(...hits)-Math.min(...hits):0;};
  for(const f of surface.facets){const values=f.points.map(a=>a[f.axis]),lo=Math.min(...values),hi=Math.max(...values),bays=Math.max(1,Math.ceil((hi-lo)/f.cos/400));for(let i=0;i<=bays;i++){const position=lo+(hi-lo)*i/bays,lengthMM=span(f.points,f.axis,position);if(lengthMM>1e-6)rows.push({id:`${f.id}-${i}`,lengthMM});}}
- const axis=g.widthMM>=g.projectionMM?'y':'x',values=surface.flat.points.map(a=>a[axis]);if(values.length){const lo=Math.min(...values),hi=Math.max(...values);for(let i=1;i<=2;i++){const lengthMM=span(surface.flat.points,axis,lo+(hi-lo)*i/3);if(lengthMM>0)rows.push({id:`flat-${i}`,lengthMM});}}
+ const axis=(g.ridgeParallelToFront??(g.widthMM>=g.projectionMM))?'y':'x',values=surface.flat.points.map(a=>a[axis]);if(values.length){const lo=Math.min(...values),hi=Math.max(...values);for(let i=1;i<=2;i++){const lengthMM=span(surface.flat.points,axis,lo+(hi-lo)*i/3);if(lengthMM>0)rows.push({id:`flat-${i}`,lengthMM});}}
  return rows;
 }
