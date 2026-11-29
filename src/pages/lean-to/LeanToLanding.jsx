@@ -94,6 +94,14 @@ const round = (v, dp = 0) => {
   return Math.round((Number(v) || 0) * p) / p;
 };
 
+const LEAN_TO_TRADE_SIZE_RANGE = "Width must be 1,000–15,000 mm and projection must be 1,000–4,000 mm.";
+const LEAN_TO_TRADE_SIZE_MESSAGE = `${LEAN_TO_TRADE_SIZE_RANGE} Please contact the Timberlite office on 01482 609310 for a quote outside these limits.`;
+
+function outsideSizeRange(value, minimum, maximum) {
+  return String(value ?? "").trim() !== "" &&
+    (!Number.isFinite(Number(value)) || Number(value) < minimum || Number(value) > maximum);
+}
+
 function readCustomerVentSupply() {
  try {return JSON.parse(localStorage.getItem('leanToInputs')||'{}')?.customerSuppliesVents===true;}
  catch {return false;}
@@ -716,6 +724,10 @@ useEffect(() => {
   };
 }, []);
 const isAdmin = isAdminUser();
+const widthOutsideTradeRange = roofStyle === "leanTo" && outsideSizeRange(widthMM, 1000, 15000);
+const projectionOutsideTradeRange = roofStyle === "leanTo" && outsideSizeRange(projMM, 1000, 4000);
+const outsideTradeRange = widthOutsideTradeRange || projectionOutsideTradeRange;
+const tradeSizeBlocked = !isAdmin && outsideTradeRange;
 const selectedCustomer =
   selectedCustomerId !== "retail"
     ? customers.find((c) => c.id === selectedCustomerId) || null
@@ -1461,7 +1473,7 @@ const hippedDesignErrors = validateTradeHippedDesign({
   resolvedRightHipWidthMM:hippedGeom?.rightPitchDerivedHipWidthMM,
 });
 const showDesignError = hippedDesignErrors.length > 0 && (showQuote || quoteError || (widthMM !== "" && projMM !== ""));
-const showQuoteResult = showQuote && !ventPricing.error && !coveringPricingError && summaryMaterials.leanToRafterLayout?.valid!==false&&hippedGeom?.manualRafterLayout?.valid!==false && hippedDesignErrors.length === 0 && (!isCentralBoss || centralPricingReady);
+const showQuoteResult = showQuote && !tradeSizeBlocked && !ventPricing.error && !coveringPricingError && summaryMaterials.leanToRafterLayout?.valid!==false&&hippedGeom?.manualRafterLayout?.valid!==false && hippedDesignErrors.length === 0 && (!isCentralBoss || centralPricingReady);
 const leanToPlan = (
   <PlanDiagramLeanTo
     roofVentLayout={ventLayout}
@@ -1487,9 +1499,10 @@ const leanToPlan = (
     gutterColor={gutterColor}
   />
 );
-const collapseQuoteInputs = showQuote && !quoteInputsExpanded && hippedDesignErrors.length === 0;
+const collapseQuoteInputs = showQuote && !tradeSizeBlocked && !quoteInputsExpanded && hippedDesignErrors.length === 0;
 
 const canQuote =
+  !tradeSizeBlocked &&
   hippedDesignErrors.length === 0 &&
   centralPricingReady && !coveringPricingError && !ventPricing.error &&
   summaryMaterials.leanToRafterLayout?.valid!==false&&hippedGeom?.manualRafterLayout?.valid!==false &&
@@ -1548,6 +1561,7 @@ return miles;
 };
 
   const onGetQuote = async () => {
+  if (tradeSizeBlocked) return;
   if (hippedDesignErrors.length) { setQuoteError(missingWidth || missingProjection ? hippedDesignErrors.join(" ") : "");setQuoteInputsExpanded(true);setShowQuote(false);return; }
   if (ventPricing.error) { setQuoteError(ventPricing.error); return; }
   if (coveringPricingError) { setQuoteError(coveringPricingError); return; }
@@ -1654,6 +1668,7 @@ setQuoteInputsExpanded(false);
   };
 
   const handleSaveQuote = async (asNew = false) => {
+  if (tradeSizeBlocked) return;
   if(summaryMaterials.leanToRafterLayout?.valid===false||summaryMaterials.manufactureGeometry?.manualRafterLayout?.valid===false){alert((summaryMaterials.leanToRafterLayout?.errors??summaryMaterials.manufactureGeometry?.manualRafterLayout?.errors??[]).join(' '));return;}
   asNew = asNew === true;
   if (hippedDesignErrors.length) { setQuoteInputsExpanded(true);alert(hippedDesignErrors.join(" "));return; }
@@ -1948,6 +1963,8 @@ const hasVentPreview = roofStyle === "hippedLeanTo"
               <input
                 type="number"
                 value={widthMM}
+                aria-invalid={tradeSizeBlocked && widthOutsideTradeRange}
+                aria-describedby={widthOutsideTradeRange ? "lean-to-size-message" : undefined}
                 placeholder="e.g. 3500"
                 onChange={(e) => {
   setWidth(e.target.value);
@@ -1955,7 +1972,7 @@ const hasVentPreview = roofStyle === "hippedLeanTo"
 }}
                 style={{
   ...inputStyle,
-  ...(missingWidth && quoteError ? requiredInputStyle : {}),
+  ...((missingWidth && quoteError) || (tradeSizeBlocked && widthOutsideTradeRange) ? requiredInputStyle : {}),
 }}
               />
             </label>
@@ -1964,17 +1981,25 @@ const hasVentPreview = roofStyle === "hippedLeanTo"
               <input
                 type="number"
                 value={projMM}
+                aria-invalid={tradeSizeBlocked && projectionOutsideTradeRange}
+                aria-describedby={projectionOutsideTradeRange ? "lean-to-size-message" : undefined}
                 placeholder="e.g. 2500"
                 onChange={(e) => {setProj(e.target.value);
   persist({ projectionMM: e.target.value });
 }}
                 style={{
   ...inputStyle,
-  ...(missingProjection && quoteError ? requiredInputStyle : {}),
+  ...((missingProjection && quoteError) || (tradeSizeBlocked && projectionOutsideTradeRange) ? requiredInputStyle : {}),
 }}
               />
 
             </label>
+            {outsideTradeRange && (
+              <p id="lean-to-size-message" role={tradeSizeBlocked ? "alert" : "status"}
+                style={{ gridColumn: "1 / -1", margin: 0, color: tradeSizeBlocked ? "#b91c1c" : "#92400e" }}>
+                {tradeSizeBlocked ? LEAN_TO_TRADE_SIZE_MESSAGE : "Outside the standard trade size range. Check the dimensions before quoting."}
+              </p>
+            )}
 {/* Tile system + colour */}
             <label>Tile system
               <select
@@ -2522,7 +2547,7 @@ onKeyDown={(e) => {
 >
             <button
               onClick={onGetQuote}
-              disabled={isCentralBoss && !centralPricingReady}
+              disabled={tradeSizeBlocked || (isCentralBoss && !centralPricingReady)}
               style={{ ...primaryBtn, width: "100%" }}
               title={
   isCentralBoss && !centralPricingReady
@@ -2547,6 +2572,7 @@ onKeyDown={(e) => {
 
             <button
               onClick={handleSaveQuote}
+              disabled={tradeSizeBlocked}
               style={{ ...primaryBtn, width: "100%", background: "#10b981", borderColor: "#10b981" }}
 title={
   isCentralBoss && !centralPricingReady
@@ -2561,7 +2587,7 @@ title={
               {editingRecord ? 'Update Quote' : 'Save Quote'}
             </button>
 
-            {editingRecord && <button type="button" onClick={() => handleSaveQuote(true)}
+            {editingRecord && <button type="button" disabled={tradeSizeBlocked} onClick={() => handleSaveQuote(true)}
               style={{ ...primaryBtn, width: "100%", background: "#0f766e", borderColor: "#0f766e" }}
               title="Create a new quote number and keep the original quotation">Save as New Quote</button>}
 
@@ -2599,7 +2625,7 @@ title={
         {coveringPricingError && <p role="status">{coveringPricingError}</p>}
         {isCentralBoss && !centralPricingReady && <p role="status">{summaryMaterials.centralTrussCosts?.errors?.join(' ') || 'Complete the central-boss design before quoting.'}</p>}
         {showDesignError && <p role="alert" style={{color:"#b91c1c"}}>{hippedDesignErrors.join(" ")}</p>}
-        {!showQuoteResult && hasVentPreview && (
+        {!tradeSizeBlocked && !showQuoteResult && hasVentPreview && (
           <div style={{ ...card, marginTop: 16 }}>
             <h2 style={h2}>Plan preview</h2>
             {designPlan}
