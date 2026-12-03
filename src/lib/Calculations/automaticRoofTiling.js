@@ -1,3 +1,4 @@
+import { getLeanToFixedGlazingDeduction } from '../geometry/leanToFixedGlazingDeduction';
 import { buildLeanToVentLayout } from '../geometry/leanToVentLayout';
 import {buildHippedRoofPlaneCovering} from './hippedRoofPlaneCovering';
 import { calculateLeanToGeometry } from "../geometry/leanToGeometry";
@@ -99,16 +100,25 @@ export function buildAutomaticRoofTiling({
     geometry = calculateLeanToGeometry(commonGeometryInputs);
     const layout = buildLeanToVentLayout(roofInputs, materials);
     if (layout.error) return { roofStyle, productId, geometry, result: null, errors: [layout.error] };
-    if (layout.openings.length && geometry.facets.length) {
+    const fixedGlazing = getLeanToFixedGlazingDeduction(roofInputs, materials, layout);
+    if ((layout.openings.length || fixedGlazing) && geometry.facets.length) {
       const { leftAllowanceMM, finishedTileSlopeMM } = geometry.tilingGeometry;
       const internalSlope = Number(commonGeometryInputs.projectionMM) / Math.cos(Number(commonGeometryInputs.pitchDeg) * Math.PI / 180);
       geometry.mainFacet = {
         ...geometry.mainFacet,
-        openings: layout.openings.map(opening => ({
+        openings: [...layout.openings.map(opening => ({
           ...opening,
           xMM: opening.xMM + leftAllowanceMM,
           yMM: opening.yMM + finishedTileSlopeMM - internalSlope,
-        })),
+        })), ...(fixedGlazing ? [{
+          id: 'fixed-glazing-bay',
+          type: 'fixedGlazing',
+          label: 'Fixed glazing bay',
+          xMM: fixedGlazing.xMM + leftAllowanceMM,
+          widthMM: fixedGlazing.widthMM,
+          yMM: 0,
+          heightMM: finishedTileSlopeMM,
+        }] : [])],
       };
       geometry.facets = [geometry.mainFacet];
       // The opening-aware calculator accepts rectangular facets by dimensions.

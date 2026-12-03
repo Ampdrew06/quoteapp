@@ -1,9 +1,10 @@
+import {computeFixedGlazingPricing} from './manualFixedGlazing';
 import {addRoofVentPricing,calculateRoofVentPricing,roofVentLabel} from './roofVentPricing';
 import {roofVentOptions} from '../glazingOptions';
 import {computeRoofLabour,isSlateCovering,britmetBenchmarkInputs} from './roofLabourPricing';
 import {isAdminUser} from '../userRole';
 import {buildGableSummaryMaterialsModel} from './gableSummaryMaterialsModel';
-import {computePricing,computeDeliveryPricing} from '../pricing';
+import {computeDeliveryPricing} from '../pricing';
 import {resolveCustomerDeliveryMiles} from '../customerRecords';
 const postcode=value=>String(value||'').toUpperCase().replace(/\s/g,'');
 export function buildGableQuotation({inputs={},materials={},customer=null,labourConfig={},deliveryConfig={},markupConfig={},modelBuilder=buildGableSummaryMaterialsModel,roofFamily='gable',requirePostcode=!isAdminUser()}={}) {
@@ -18,7 +19,7 @@ export function buildGableQuotation({inputs={},materials={},customer=null,labour
  const distanceReady=!hasPostcode?!requirePostcode:(postcode(inputs.deliveryDistancePostcode)===postcode(inputs.deliveryPostcode)&&Number.isFinite(Number(inputs.deliveryDistanceMiles))&&Number(inputs.deliveryDistanceMiles)>=0&&inputs.deliveryDistanceMiles!==''&&inputs.deliveryDistanceMiles!=null);
  const distanceMiles=hasPostcode&&distanceReady?Number(inputs.deliveryDistanceMiles):resolveCustomerDeliveryMiles(null,customer);
  const delivery=computeDeliveryPricing(distanceMiles,deliveryConfig);
- const pricing=computePricing(model.materialsCostForPricing,{...materials,profit_pct:markupConfig.profitPct??materials.profit_pct??50},{labourCost:labour.labourCost,deliveryCost:delivery.deliveryCost,...(benchmark?{britmetMaterialsCost:benchmark.materialsCostForPricing}:{}),discountPct:selected==='retail'?0:Number(customer?.discountPct??customer?.discount_pct??0)});
+ const pricing=computeFixedGlazingPricing(model.materialsCostForPricing,{...materials,profit_pct:markupConfig.profitPct??materials.profit_pct??50},{labourCost:labour.labourCost,deliveryCost:delivery.deliveryCost,...(benchmark?{britmetMaterialsCost:benchmark.materialsCostForPricing}:{}),discountPct:selected==='retail'?0:Number(customer?.discountPct??customer?.discount_pct??0)},inputs.manualFixedGlazingNet);
  const quotation = {valid:true,ready:model.pricingReady&&customerReady&&distanceReady,model,labour,delivery,pricing,customerReady,distanceReady,postcodeReady:hasPostcode||!requirePostcode,errors:[]};
  if (roofFamily !== 'gable' || !inputs.gableVentQuantities) return quotation;
  const {left,right} = inputs.gableVentQuantities;
@@ -46,7 +47,7 @@ export function buildGableQuoteRecord({inputs,materials,quotation:q,customer,quo
  const rounded=Object.fromEntries(Object.entries(q.pricing).map(([k,v])=>[k,typeof v==='number'?Number(v.toFixed(2)):v]));
  const record = {quote_number:quoteNumber,manual_reference:inputs.customerReference||'',customer_id:uuid.test(customer?.id||'')?customer.id:null,customer_name:customer?.name||'Retail',roof_style:family,status:'quote',
   inputs_json:{...inputs,roofStyle:family,quoteRef:inputs.customerReference||'',[family+'PricingSnapshot']:{labourDays:q.labour.days,discountPct:q.pricing.discountPct,deliveryMiles:q.delivery.oneWayMiles}},
-  pricing_json:{...rounded,materialSections:q.model.pricingSections,labourDays:q.labour.days,deliveryDistanceMiles:q.delivery.oneWayMiles,
+  pricing_json:{...rounded,materialSections:{...q.model.pricingSections,...(rounded.manualFixedGlazingCost?{fixedGlazing:rounded.manualFixedGlazingCost}:{})},labourDays:q.labour.days,deliveryDistanceMiles:q.delivery.oneWayMiles,
    summary:{internalWidthMM:Number(inputs.widthMM),internalProjectionMM:Number(inputs.projMM),pitchDeg:q.model.audits.geometry.pitchDeg,extWidthMM:q.model.audits.geometry.externalWidthMM,extProjectionMM:q.model.audits.geometry.externalProjectionMM,installedWeightKg:q.model.installedWeightKg,net:rounded.net,gross:rounded.gross}},
   materials_snapshot_json:materials};
  if (family === 'gable') {

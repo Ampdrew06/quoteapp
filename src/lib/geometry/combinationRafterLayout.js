@@ -4,6 +4,9 @@ import {combinationVentFacets} from './combinationVentFacets';
 import {automaticSupportCentres} from './automaticSupportSpacing';
 import {resolveEdwardianRearTrusses} from './edwardianSideLayout';
 import {resolveLeanToRafterLayout} from './leanToRafterLayout';
+export const combinationConnectionAt = (connections, position) =>
+ connections?.find(row => Math.abs(row.positionMM - position) < 0.001)?.connection;
+
 const point=(xMM,yMM)=>({xMM,yMM});
 // Perpendicular-in-plan jack, clipped against the two hips bounding its facet.
 export function combinationJackAt(g,f,positionMM){
@@ -89,6 +92,23 @@ export function applyCombinationRafterLayout(g,reference,inputs){
    if(!checked.valid)errors.push(...checked.errors.map(e=>`Facet ${i+1}: ${e}`));
    else{members=[];for(const pos of checked.interiorMM){const r=protectedMembers.find(member=>Math.abs(member.positionMM-pos)<0.01)??combinationJackAt(g,f,right?end-pos:pos);if(r)members.push(r);else errors.push(`Facet ${i+1}: cannot resolve the hip connection at ${pos}mm.`);}}
   }
+  const connections = !side && !ed ? inputs.combinationRafterConnections?.[f.id] : undefined;
+  if (connections?.length) members = members.map(member => {
+   if (lockedByFacet[f.id]?.some(centre => Math.abs(centre - member.positionMM) < 0.01)) return member;
+   const connection = combinationConnectionAt(connections, member.positionMM);
+   if (connection === 'boss') return {...member, start:g.ridge, kind:'boss', connection};
+   if (connection !== 'jack') return member;
+   const jack = combinationJackAt(g, f, member.positionMM);
+   if (!jack) {
+    errors.push(`Facet ${i + 1}: cannot resolve a jack connection at ${member.positionMM}mm.`);
+    return member;
+   }
+   if (jack.kind === 'boss') {
+    errors.push(`Facet ${i + 1}: move this rafter off the boss line so it can meet a hip.`);
+    return member;
+   }
+   return {...jack, connection};
+  });
   members=members.map((r,n)=>({...r,id:`${r.kind==='boss'?'R':'J'}${i+1}.${n+1}`}));rafters.push(...members);
   const centresMM=members.map(r=>right?end-r.positionMM:r.positionMM).sort((a,b)=>a-b),chain=[start,...centresMM,end],gapsMM=chain.slice(1).map((v,n)=>v-chain[n]);
   const limit=ed&&!side?750:maxSpacing;

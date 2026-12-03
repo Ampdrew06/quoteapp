@@ -23,13 +23,19 @@ export const COMBINATION_DRAFT_KEY='combinationGeometryDraft';
 const box={background:'#fff',border:'1px solid #e5e7eb',borderRadius:12,padding:12,marginTop:16};
 const control={display:'block',width:'100%',height:34,boxSizing:'border-box',padding:'5px 8px',fontSize:13,border:'1px solid #d1d5db',borderRadius:8,background:'white'};
 const mm=n=>Number(n.toFixed(1));
-export function CombinationPlan({geometry:g,onMoveVent}){
+export function CombinationPlan({geometry:g,onMoveVent,separateOutlineStrokes=false}){
  const w=g.widthMM,p=g.projectionMM,s=Math.min(660/g.externalWidthMM,420/g.externalProjectionMM),x=a=>130+a*s,y=a=>80+a*s;
  const coords=points=>points.map(a=>`${x(a.xMM)},${y(a.yMM)}`).join(' ');
  const left=Math.min(...g.externalOutline.map(a=>a.xMM)),right=Math.max(...g.externalOutline.map(a=>a.xMM));
+ const outline=(points,stroke,width,fill)=>separateOutlineStrokes
+  ? <g><polygon points={coords(points)} fill={fill}/>{points.map((a,i)=>{
+      const b=points[(i+1)%points.length];
+      return <line key={i} x1={x(a.xMM)} y1={y(a.yMM)} x2={x(b.xMM)} y2={y(b.yMM)} stroke={stroke} strokeWidth={width}/>;
+    })}</g>
+  : <polygon points={coords(points)} fill={fill} stroke={stroke} strokeWidth={width}/>;
  const dim=(x1,y1,x2,y2,label,vertical=false)=><g stroke="#334155" strokeWidth="1"><line x1={x1} y1={y1} x2={x2} y2={y2} markerStart="url(#combination-arrow)" markerEnd="url(#combination-arrow)"/><text stroke="none" fill="#0f172a" fontSize="12" textAnchor="middle" transform={vertical?`translate(${x1-8},${(y1+y2)/2}) rotate(-90)`:undefined} x={vertical?0:(x1+x2)/2} y={vertical?0:y1-7}>{label}</text></g>;
  return <><svg viewBox="0 0 940 600" role="img" aria-label="Half Edwardian and Victorian roof plan with internal and external dimensions" style={{width:'100%',display:'block',maxHeight:650,border:'1px solid #f1f5f9',borderRadius:8,fontFamily:'Inter,system-ui,Arial'}}><defs><marker id="combination-arrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 9 1 L 1 5 L 9 9" fill="none" stroke="#334155"/></marker></defs>
- <polygon points={coords(g.externalOutline)} fill="#f8fafc" stroke="#94a3b8"/><polygon points={coords(g.internalOutline)} fill="none" stroke="#111827" strokeWidth="2"/>
+ {outline(g.externalOutline,"#94a3b8",1,"#f8fafc")}{outline(g.internalOutline,"#111827",2,"none")}
  <line x1={x(g.ridge.xMM)} y1={y(0)} x2={x(g.ridge.xMM)} y2={y(g.ridge.yMM)} stroke="#64748b" strokeDasharray="5 4"/>
  {(g.trusses||[]).map(t=><g key={t.id}><line x1={x(t.start.xMM)} y1={y(t.start.yMM)} x2={x(t.end.xMM)} y2={y(t.end.yMM)} stroke={g.vents?.rearLocked.some(p=>Math.abs(p-t.positionMM)<0.01)?'#0f766e':'#2563eb'} strokeWidth="1.5"/><text x={x(w)+12} y={y(t.positionMM)+4} fill="#111827" fontSize="12">{mm(t.positionMM)}</text></g>)}
  {(g.rafters||[]).map(r=><g key={r.id}><line x1={x(r.start.xMM)} y1={y(r.start.yMM)} x2={x(r.end.xMM)} y2={y(r.end.yMM)} stroke={g.vents?.lockedByFacet[r.facetId]?.some(p=>Math.abs(p-r.positionMM)<0.01)?'#0f766e':'#2563eb'} strokeWidth="1.5"/></g>)}
@@ -71,7 +77,7 @@ export default function CombinationDesign(){
  useEffect(()=>{localStorage.setItem(COMBINATION_DRAFT_KEY,JSON.stringify(inputs));},[inputs]);
  useEffect(()=>{const refresh=()=>setMaterials(getMaterials());window.addEventListener('materials_updated',refresh);return()=>window.removeEventListener('materials_updated',refresh);},[]);
  if(!isAdminUser())return <main style={{padding:20}}><NavLink to="/quote">Home</NavLink><p>This design preview is available to admin while it is being completed.</p></main>;
- const g=buildCombinationGeometry({inputs,materials}),update=(key,value)=>setInputs(old=>({...old,[key]:value,...(['widthMM','projMM','leftSide','rightSide'].includes(key)?{combinationFacetGeometry:undefined}:{}),...(['leftSide','rightSide'].includes(key)&&old.tileProductId==='tapcoSlate'&&value===old[key==='leftSide'?'rightSide':'leftSide']?{tileProductId:'liteSlate',tileColour:tileColoursFor('liteSlate')[0]}:{}),...(key==='fasciaColour'?{plasticsColour:value==='White'?'white':'foiled'}:{}),...(key==='tileProductId'?{tileColour:tileColoursFor(value)[0]}:{}),...(key==='selectedCustomerId'?{customerName:customers.find(c=>c.id===value)?.name||'Retail'}:{}),...(['widthMM','projMM','pitchDeg','soffitMM','maxFinishedHeightMM','leftSide','rightSide'].includes(key)?{combinationRafterPositionsMM:undefined,combinationRearTrussPositionsMM:undefined,combinationSpacingOverride:undefined}:{})}));
+ const g=buildCombinationGeometry({inputs,materials}),update=(key,value)=>setInputs(old=>({...old,[key]:value,...(['widthMM','projMM','leftSide','rightSide'].includes(key)?{combinationFacetGeometry:undefined}:{}),...(['leftSide','rightSide'].includes(key)&&old.tileProductId==='tapcoSlate'&&value===old[key==='leftSide'?'rightSide':'leftSide']?{tileProductId:'liteSlate',tileColour:tileColoursFor('liteSlate')[0]}:{}),...(key==='fasciaColour'?{plasticsColour:value==='White'?'white':'foiled'}:{}),...(key==='tileProductId'?{tileColour:tileColoursFor(value)[0]}:{}),...(key==='selectedCustomerId'?{customerName:customers.find(c=>c.id===value)?.name||'Retail'}:{}),...(['widthMM','projMM','pitchDeg','soffitMM','maxFinishedHeightMM','leftSide','rightSide'].includes(key)?{combinationRafterPositionsMM:undefined,combinationRafterConnections:undefined,combinationRearTrussPositionsMM:undefined,combinationSpacingOverride:undefined}:{})}));
  const facets=g.valid?combinationVentFacets(g):[];
  const selections=inputs.combinationVentQuantities??{};
  const ventKeys=[...new Set([...facets.map(f=>f.key),...Object.keys(selections)])];

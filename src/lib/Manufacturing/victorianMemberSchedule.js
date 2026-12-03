@@ -34,7 +34,7 @@ export function buildVictorianMemberSchedule({geometry:g,materials={}}={}){
  };
  const members=g.hips.map(h=>{const toe=hipToe(g,h),c=Math.cos(rad(h.pitchDeg));return make(h.id,'Hip',h.pitchDeg,Math.hypot(h.planLengthMM,g.riseMM)+toe.horizontalFootCutMM/c,toe.horizontalFootCutMM,toe.firstTrimDistanceMM);});
  g.intermediateBars.forEach(r=>{const f=g.facets.find(f=>f.id===r.facetId),plan=Math.hypot(r.end.xMM-r.start.xMM,r.end.yMM-r.start.yMM),hfc=trusses.truss.members[0].hfcMM;
-  if(g.customFacetGeometry){const pitch=Math.atan2(g.riseMM,plan)*180/Math.PI,toe=hipToe(g,{...r,planLengthMM:plan});members.push(make(r.id,'Intermediate rafter',pitch,(plan+toe.horizontalFootCutMM)/Math.cos(rad(pitch)),toe.horizontalFootCutMM,toe.firstTrimDistanceMM));}
+  if(g.customFacetGeometry||r.connection==='boss'){const pitch=Math.atan2(g.riseMM,plan)*180/Math.PI,toe=hipToe(g,{...r,planLengthMM:plan});members.push(make(r.id,'Intermediate rafter',pitch,(plan+toe.horizontalFootCutMM)/Math.cos(rad(pitch)),toe.horizontalFootCutMM,toe.firstTrimDistanceMM));}
   else members.push(make(r.id,'Intermediate rafter',f.pitchDeg,(plan+hfc)/Math.cos(rad(f.pitchDeg)),hfc,null));});
  const jackErrors=[];
  g.jackRafters.forEach(r=>{

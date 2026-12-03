@@ -28,6 +28,13 @@ export function combinationReferenceInputs(inputs,family,geometry){
   next.victorianRearTrussPositionsMM=rear;
   next.victorianSideJackPositionsMM={left:p['facet-1'],right:p['facet-5']};
   next.victorianFacetPositionsMM=Object.fromEntries(['facet-2','facet-3','facet-4'].filter(k=>p[k]!=null).map(k=>[k,p[k]]));
+  next.victorianRafterConnections=Object.fromEntries(Object.entries(inputs.combinationRafterConnections??{}).map(([facet,rows])=>[
+   facet,rows.filter(row=>!geometry?.vents?.lockedByFacet?.[facet]?.some(centre=>Math.abs(centre-row.positionMM)<0.01)),
+  ]));
+  for(const group of geometry?.rafterGroups??[]){
+   if(next.victorianRafterConnections[group.id]?.length) next.victorianFacetPositionsMM[group.id]=group.centresMM;
+  }
+
  }
  return next;
 }

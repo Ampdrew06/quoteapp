@@ -1,3 +1,4 @@
+import { getLeanToFixedGlazingDeduction } from '../geometry/leanToFixedGlazingDeduction';
 import {buildHippedLeanToVentLayout} from '../geometry/hippedLeanToVentLayout';
 import { buildLeanToVentLayout } from '../geometry/leanToVentLayout';
 import { metrotileCarriageLine } from "./metrotileCarriage";
@@ -203,6 +204,7 @@ export function buildSummaryMaterialsModel({ inputs = {}, materials = {}, exclus
   if(inputs.frameThicknessMM!=null)inputs={...inputs,side_frame_thickness_mm:Number(inputs.frameThicknessMM),frame_on_mm:Number(inputs.frameThicknessMM)};
   const m = { ...withRoofFrameMaterials(inputs,materials), include_rafters_pir_cradle_in_rafters: false };
   const ventLayout = buildLeanToVentLayout(inputs, m);
+  const fixedGlazingDeduction = getLeanToFixedGlazingDeduction(inputs, m, ventLayout);
   inputs = { ...inputs, leanToRafterPositionsMM: ventLayout.positions };
   const addedLines = buildSummaryAddedItemLines(addedItems, m);
   const isExcluded = key => String(key || '').startsWith('extra:')
@@ -932,7 +934,7 @@ const ply9OrderQty =
     pitchDeg > 0
       ? Math.ceil(slopeLenMM / 400)
       : 0;
-  const legacyInternalLathsM = internalRows * intWidthM;
+  const legacyInternalLathsM = internalRows * Math.max(0, intWidthM - (fixedGlazingDeduction?.widthMM ?? 0) / 1000);
   const internalLathsM =
     isHippedLeanToEarly && hippedInsulationIntegration?.valid
       ? hippedInsulationIntegration.internalLaths.totalM
@@ -1244,6 +1246,7 @@ const metalManualLines = summaryEdgeBOM.lines;
 // Map whatever is in localStorage(leanToInputs) into the canonical shape
 // that buildLeanToTotals() expects (same as LeanToLanding).
 const totalsInput = {
+  leanToFixedGlazing: inputs.leanToFixedGlazing,
   roofVentQuantities:inputs.roofVentQuantities,
   roofVentOffsetsMM:inputs.roofVentOffsetsMM,
   leanToRafterPositionsMM:inputs.leanToRafterPositionsMM,
@@ -2012,6 +2015,9 @@ if(isHippedLeanToEarly&&automaticRoofTilingAudit?.result&&!automaticRoofTilingAu
 }
 
 const coveringPricingErrors = [...hippedVentLayout.errors];
+if (fixedGlazingDeduction && (!automaticRoofTilingAudit.result || automaticRoofTilingAudit.errors?.length)) {
+  coveringPricingErrors.push('Check the fixed glazing bay and tile layout before quoting.');
+}
 let carriageLine;
 if (extraCovering) {
   const metro = extraCovering === 'metrotile';
@@ -2304,7 +2310,7 @@ const externalPlanM2 = toM2((iw2 + lo2 + ro2) * (ip2 + eo2));
 // Sloped “surface” areas (m²)
 const internalUsedM2 = isHippedLeanToEarly&&hippedInsulationIntegration?.valid
   ? hippedInsulationIntegration.superQuilt.geometricAreaM2
-  : Number((internalPlanM2*slopeFactor).toFixed(4));
+  : Number(Math.max(0, internalPlanM2*slopeFactor - (fixedGlazingDeduction?.internalAreaM2 ?? 0)).toFixed(4));
 const externalFacetM2 = externalFacetAreaM2(automaticRoofTilingAudit.coveringGeometry?.facets || automaticRoofTilingAudit.geometry?.facets || []);
 const externalUsedM2 = isHippedLeanToEarly&&externalFacetM2>0?externalFacetM2:Number((externalFacetM2>0?externalFacetM2:externalPlanM2*slopeFactor).toFixed(4));
 const installedCoveringRates = coveringWeightRates(m);

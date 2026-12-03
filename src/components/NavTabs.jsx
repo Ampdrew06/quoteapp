@@ -1,6 +1,7 @@
 import "./AppPageLayout.css";
 import {useRememberRoofNavigation,readRoofNavigation,roofFamilyFromPath} from '../lib/roofNavigation';
 import DoubleEdwardianNavigation from '../pages/double-edwardian/DoubleEdwardianNavigation';
+import CombinationNavigation from '../pages/combination/CombinationNavigation';
 import GableNavigation from '../pages/gable/GableNavigation';
 import EdwardianNavigation from '../pages/edwardian/EdwardianNavigation';
 import VictorianNavigation from '../pages/victorian/VictorianNavigation';
@@ -41,6 +42,7 @@ export default function NavTabs() {
   const shared=['/quotes','/jobs','/schedule','/customers','/materials','/my-quotes'].some(p=>pathname===p||pathname.startsWith(p+'/'));
   const family=shared?readRoofNavigation():routeFamily;
   if(family==='double-edwardian'&&isAdminUser())return <DoubleEdwardianNavigation showScope={!shared&&!/\/(quotation|order-form)\/?$/.test(pathname)}/>;
+  if(family==='combination'&&isAdminUser())return <CombinationNavigation/>;
   if(family==='gable')return <GableNavigation/>;
   if(family==='edwardian')return <EdwardianNavigation/>;
   if(family==='victorian-hipped')return <VictorianHippedNavigation/>;

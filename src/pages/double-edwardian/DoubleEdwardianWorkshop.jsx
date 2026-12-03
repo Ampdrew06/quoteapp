@@ -189,7 +189,7 @@ function WorkshopContent({page,model,inputs,customers}){
   }}
   facets={facets}
  >
-  <DoubleEdwardianPlan separateOutlineStrokes manufacture geometry={g} valleyFinish={inputs.valleyFinish}/>
+  <DoubleEdwardianPlan separateOutlineStrokes manufacture geometry={g} ringBeamSchedule={model.audits.ring} valleyFinish={inputs.valleyFinish}/>
  </ManufacturePlanPage>
  <DoubleEdwardianBookDrawings audits={model.audits}/>
  {sheet('Valley plate — seating and end profiles',<ValleyPlateSeating geometry={g}/>)}

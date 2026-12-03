@@ -4,7 +4,7 @@ import {readActiveDesignRecord,rememberActiveDesignRecord,draftDesignIdentity} f
 const DRAFT='combinationBookDraft';
 export function combinationBookIdentity(inputs){
  const i=normalizeCombinationInputs(inputs);
- return JSON.stringify(Object.fromEntries(['widthMM','projMM','pitchDeg','maxFinishedHeightMM','soffitMM','leftSide','rightSide','tileProductId','tileColour','fasciaColour','gutterProfile','gutterColour','selectedCustomerId','customerReference','combinationFacetGeometry','combinationRafterPositionsMM','combinationRearTrussPositionsMM','combinationSpacingOverride'].map(k=>[k,i[k]])));
+ return JSON.stringify(Object.fromEntries(['widthMM','projMM','pitchDeg','maxFinishedHeightMM','soffitMM','leftSide','rightSide','tileProductId','tileColour','fasciaColour','gutterProfile','gutterColour','selectedCustomerId','customerReference','combinationFacetGeometry','combinationRafterPositionsMM','combinationRafterConnections','combinationRearTrussPositionsMM','combinationSpacingOverride'].map(k=>[k,i[k]])));
 }
 function owner(storage){return readActiveDesignRecord('combination',storage)?.id||draftDesignIdentity(storage);}
 export function readCombinationBookDetails(inputs,storage=globalThis.localStorage){

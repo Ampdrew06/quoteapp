@@ -1,3 +1,4 @@
+import { getLeanToFixedGlazingDeduction } from './geometry/leanToFixedGlazingDeduction';
 import { buildLeanToVentLayout } from './geometry/leanToVentLayout';
 import {withRoofFrameMaterials} from './roofFrameThickness';
 import {resolveLeanToRafterLayout} from './geometry/leanToRafterLayout';
@@ -304,6 +305,7 @@ if (typeof window !== "undefined") {
     {
       tile_system: tileSystem,
       ventOpeningAreaM2: ventLayout.areaM2,
+      fixedGlazingAreaM2: getLeanToFixedGlazingDeduction(inputs, m, ventLayout)?.internalAreaM2 ?? 0,
       leanToRafterPositionsMM:inputs.roofStyle==='hippedLeanTo'?null:inputs.leanToRafterPositionsMM,
       pitchDeg,
       internalWidthMM: widthMM,

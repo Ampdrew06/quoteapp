@@ -11,6 +11,7 @@ const round = (v, dp = 0) => {
 export default function PlanDiagramLeanTo({
   separateOutlineStrokes = false,
   roofVentLayout,
+  fixedGlazingOpening,
   canMoveVent,
   onMoveVent,
   iw, ip,
@@ -287,6 +288,9 @@ const rightDelta = rightWall
         return null;
       })()}
 
+      {fixedGlazingOpening&&<rect aria-label="Fixed glazed bay" x={ix+fixedGlazingOpening.xMM*scale}
+        y={oy+oh-ip_px-soffit*scale} width={fixedGlazingOpening.widthMM*scale}
+        height={fixedGlazingOpening.planHeightMM*scale} fill="#bfdbfe" fillOpacity=".8" stroke="#1e40af" strokeWidth="2"/>}
       {roofVentLayout?.openings.map((opening, index, openings) => {
         const x = ix + opening.xMM * scale;
         const y = oy + oh - ip_px - soffit * scale + opening.planYMM * scale;

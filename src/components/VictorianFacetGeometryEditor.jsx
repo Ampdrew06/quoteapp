@@ -12,7 +12,7 @@ export default function VictorianFacetGeometryEditor({inputs,materials,onChange,
  const update=(name,value)=>{setDraft(old=>({...old,[name]:value}));setMessage('');};
  const field=(name,label)=><label key={name}>{label}<input aria-label={label} type="number" step="0.001" value={draft[name]??''} onChange={e=>update(name,e.target.value)} style={{display:'block',width:'100%',boxSizing:'border-box',padding:7,border:'1px solid #cbd5e1',borderRadius:6}}/></label>;
  const apply=template=>{
-  const patch={victorianFacetGeometry:template?null:{...draft},cornerAnglesDeg:Array(five?6:4).fill(five?150:135),victorianRearTrussPositionsMM:null,victorianSideJackPositionsMM:null,victorianFacetPositionsMM:null};
+  const patch={victorianFacetGeometry:template?null:{...draft},cornerAnglesDeg:Array(five?6:4).fill(five?150:135),victorianRearTrussPositionsMM:null,victorianSideJackPositionsMM:null,victorianFacetPositionsMM:null,victorianRafterConnections:null};
   const checked=(five?buildVictorianFiveSummaryMaterialsModel:buildVictorianSummaryMaterialsModel)({inputs:{...inputs,...patch},materials});
   if(!checked.valid){setMessage(checked.errors.join(' '));return;}
   onChange(patch);setMessage(template?'Standard template restored.':'Facet geometry applied. Review dimensional differences, angles and pitches. Best-fit survey cutting details require workshop review before manufacture.');

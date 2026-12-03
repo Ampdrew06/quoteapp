@@ -1,3 +1,5 @@
+import { fixedGlazingFittings, fixedGlazingMarginKey, fixedGlazingRates } from "../lib/fixedGlazingOptions";
+import { fixedGlazingPriceKey } from '../lib/Calculations/manualFixedGlazing';
 // NOTE:
 // This file defines material PRICES, WEIGHTS and STOCK SIZES only.
 // All geometry, quantities and coverage calculations live in src/lib/Calculations/*
@@ -371,9 +373,16 @@ const importMaterialsBackup = (event) => {
     alert("Enter a vent gross margin from 0% to less than 100%.");
     return;
   }
+  const fixedMarginInput = m[fixedGlazingMarginKey] ?? "";
+  const fixedMargin = fixedMarginInput === "" ? "" : Number(fixedMarginInput);
+  if (fixedMargin !== "" && (!Number.isFinite(fixedMargin) || fixedMargin < 0 || fixedMargin >= 100)) {
+    alert("Enter a fixed glazing gross margin from 0% to less than 100%.");
+    return;
+  }
   const next = {
     ...m,
     glazing_vent_margin_pct: margin,
+    [fixedGlazingMarginKey]: fixedMargin,
     delivery_flat: Number(m.delivery_flat ?? 0),
     profit_pct: Number(m.profit_pct ?? 0),
     vat_rate: Number(m.vat_rate ?? 0.2),
@@ -387,6 +396,22 @@ setHasUnsavedChanges(false);
 
   const reset = () =>
     setM({ ...defaultMaterials, vat_pct: 20, step_round_m: 0.1 });
+
+  const glazingFittingPrice = ({ key, label, cost }) => (
+    <input
+      aria-label={`${label} price ex VAT`}
+      type="number"
+      min="0"
+      step="0.01"
+      value={m[key] ?? cost ?? ""}
+      onChange={event => {
+        const value = event.target.valueAsNumber;
+        if (event.target.value === "") set(key, "");
+        else if (Number.isFinite(value) && value >= 0) set(key, value);
+      }}
+      style={{ width: 90 }}
+    />
+  );
 
   const money = (v) => `£${Number(v).toFixed(2)}`;
 
@@ -1220,9 +1245,10 @@ setHasUnsavedChanges(false);
       
 
 <Section title="Glazing Options">
+  <h3>Roof vents</h3>
   <table style={{ width: "100%", textAlign: "left" }}>
     <thead>
-      <tr><th>Element</th><th>Supplier code</th><th>Cost (£ ex VAT)</th></tr>
+      <tr><th>Element</th><th>Supplier code</th><th>Amount (£ ex VAT)</th></tr>
     </thead>
     <tbody>
       {glazingElements.map(({ key, label, code, cost, supplierCodePending }) => (
@@ -1264,6 +1290,79 @@ setHasUnsavedChanges(false);
     </label>
     <p id="vent-margin-help" style={{ margin: "4px 0 0", fontSize: 13 }}>
       Percentage of the vent selling price before VAT.
+    </p>
+  </div>
+  <h3>Fixed glazing</h3>
+  <table style={{ width: "100%", textAlign: "left" }}>
+    <thead>
+      <tr><th>Element</th><th>Priced per</th><th>Amount (£ ex VAT)</th></tr>
+    </thead>
+    <tbody>
+      {fixedGlazingRates.map(({ key, label, unit, cost }) => (
+        <tr key={key}>
+          <td>{label}</td>
+          <td>{unit}</td>
+          <td>
+            <input
+              aria-label={`${label} cost per ${unit} ex VAT`}
+              type="number"
+              min="0"
+              step="0.01"
+              value={m[key] === "" ? "" : m[key] ?? cost}
+              onChange={event => {
+                const value = event.target.valueAsNumber;
+                if (event.target.value === "") set(key, "");
+                else if (Number.isFinite(value) && value >= 0) set(key, value);
+              }}
+              style={{ width: 90 }}
+            />
+          </td>
+        </tr>
+      ))}
+      <tr>
+        <td>Fixed glazed unit — manual material cost</td><td>unit</td>
+        <td><input aria-label="Fixed glazed unit material cost ex VAT" type="number" min="0" step="0.01"
+          value={m[fixedGlazingPriceKey] ?? ''}
+          onChange={event=>set(fixedGlazingPriceKey,event.target.value)}
+          style={{width:90}}/></td>
+      </tr>
+    </tbody>
+  </table>
+  <h4>Fixed glazing caps and fabrication</h4>
+  <table style={{ width: "100%", textAlign: "left" }}>
+    <thead>
+      <tr><th>Element</th><th>Priced per</th><th>Supplier order quantity</th><th>Amount (£ ex VAT)</th></tr>
+    </thead>
+    <tbody>
+      {["cap", "pressurePlate", "angleBead", "fabrication", "coating"].map(name => {
+        const item = fixedGlazingFittings[name];
+        return (
+          <tr key={item.key}>
+            <td>{item.label}</td>
+            <td>{item.unit}</td>
+            <td>{item.orderQuantity ?? "—"}</td>
+            <td>{glazingFittingPrice(item)}</td>
+          </tr>
+        );
+      })}
+    </tbody>
+  </table>
+  <div style={{ marginTop: 12 }}>
+    <label>
+      Fixed glazing gross margin (%){" "}
+      <input
+        type="number"
+        min="0"
+        max="99.99"
+        step="0.01"
+        value={m[fixedGlazingMarginKey] ?? ""}
+        onChange={event => set(fixedGlazingMarginKey, event.target.value)}
+        aria-describedby="fixed-glazing-margin-help"
+        style={{ width: 90 }}
+      />
+    </label>
+    <p id="fixed-glazing-margin-help" style={{ margin: "4px 0 0", fontSize: 13 }}>
+      Set the margin to use when automatic fixed glazing pricing is enabled.
     </p>
   </div>
 </Section>
@@ -1666,7 +1765,8 @@ setHasUnsavedChanges(false);
               foiledKey: "fascia_vent_disc_foiled_price",
             },
             {
-              label: "Plaster Bead",
+              label: "Plaster Bead (3 m length)",
+              optionalPrice: true,
               whiteKey: "plaster_bead_white_price",
               foiledKey: "plaster_bead_foiled_price",
             },
@@ -2013,6 +2113,28 @@ setHasUnsavedChanges(false);
         <label key={key} style={{display:"block"}}>{label}<input type="number" min="0" step="0.01" className="border rounded px-2 py-1 w-full" value={m[key] ?? fallback} onChange={e=>setTop(key,num(e.target.value))}/></label>
       )}
     </fieldset>
+    {[fixedGlazingFittings.flashing, fixedGlazingFittings.plate].map(item => (
+      <fieldset key={item.key} style={{ border: "1px solid #ddd", padding: 10, borderRadius: 6 }}>
+        <legend>{item.label}</legend>
+        <label style={{ display: "block" }}>£ / {item.unit} ex VAT {glazingFittingPrice(item)}</label>
+        <label>
+          kg / {item.unit}{" "}
+          <input
+            aria-label={`${item.label} weight`}
+            type="number"
+            min="0"
+            step="0.01"
+            value={m[item.weightKey] ?? ""}
+            onChange={event => {
+              const weight = event.target.valueAsNumber;
+              if (event.target.value === "") set(item.weightKey, "");
+              else if (Number.isFinite(weight) && weight >= 0) set(item.weightKey, weight);
+            }}
+            style={{ width: 90 }}
+          />
+        </label>
+      </fieldset>
+    ))}
     {/* Tile Starter */}
     <fieldset style={{ border: "1px solid #ddd", padding: 10, borderRadius: 6 }}>
       <legend style={{ padding: "0 6px" }}>Tile Starter</legend>
@@ -2104,6 +2226,9 @@ setHasUnsavedChanges(false);
 
       {/* 6️⃣ FIXINGS & MISCELLANEOUS */}
 <Section title="Fixings & Miscellaneous">
+  <label>
+    Glazing foam tape (£ per 10 m roll ex VAT) {glazingFittingPrice(fixedGlazingFittings.foamTape)}
+  </label>
   <div
     style={{
       display: "grid",

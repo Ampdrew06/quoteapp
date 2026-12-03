@@ -203,6 +203,7 @@ export function computeMiscLeanTo(q = {}, m = {}) {
   // Internal area for quilt/slab
   const slope_mm = slopeFromProjectionMM(ip_mm, pitch);
   const area_m2_internal = +((iw_mm * slope_mm) / 1_000_000).toFixed(2);
+  const insulatedAreaM2 = Math.max(0, area_m2_internal - num(q.fixedGlazingAreaM2, 0));
 
   // External area for breather (close enough: use same area unless you want extWidthMM)
   const area_m2_breather = area_m2_internal;
@@ -251,7 +252,7 @@ const sWeightPerM2 =
   );
 
 if (sCov > 0) {
-  const areaNeeded100 = Math.max(0, area_m2_internal - num(q.ventOpeningAreaM2, 0)) * (1 + sWaste);
+  const areaNeeded100 = Math.max(0, insulatedAreaM2 - num(q.ventOpeningAreaM2, 0)) * (1 + sWaste);
   const packsNeeded = ceil(areaNeeded100 / sCov);
 
   if (packsNeeded > 0) {
@@ -550,7 +551,7 @@ console.log("DBG miscCalc expanding_foam item:", items.find(x => x.key === "expa
   const coverageFactor = sqRollWmm > 0 ? (sqRollWmm - sqOverlapMM) / sqRollWmm : 1;
 
   const sqWaste = num(m.superquilt_wastage_pct, 6) / 100;
-  const nominalNeeded = +((area_m2_internal / (coverageFactor || 1)) * (1 + sqWaste)).toFixed(2);
+  const nominalNeeded = +((insulatedAreaM2 / (coverageFactor || 1)) * (1 + sqWaste)).toFixed(2);
 
   const price12 = num(m.superquilt_12m2_price_ex_vat, 78.90);
   const price15 = num(m.superquilt_15m2_price_ex_vat, 96.60);

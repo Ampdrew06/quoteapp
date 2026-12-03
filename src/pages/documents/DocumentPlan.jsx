@@ -1,3 +1,6 @@
+import {buildCombinationGeometry} from '../../lib/geometry/combinationGeometry';
+import {CombinationPlan} from '../combination/CombinationDesign';
+import {buildLeanToFixedGlazing} from '../../lib/geometry/leanToFixedGlazing';
 import {buildHippedLeanToVentLayout} from '../../lib/geometry/hippedLeanToVentLayout';
 import { buildLeanToVentLayout } from '../../lib/geometry/leanToVentLayout';
 import React from 'react';
@@ -12,7 +15,7 @@ import {buildCentralBossDesign} from '../../lib/geometry/centralBossDesign';
 import {computeLeanToManufactureGeometry} from '../../lib/leanToManufactureGeometry';
 import {GableCustomerPlan} from '../gable/GableQuoteResults';
 import EdwardianCustomerPlan from '../edwardian/EdwardianCustomerPlan';
-import VictorianCustomerPlan,{VictorianSurveyFit} from '../victorian/VictorianCustomerPlan';
+import VictorianCustomerPlan,{VictorianSurveyFit,VictorianSurveyNotice,victorianSurveyChanges} from '../victorian/VictorianCustomerPlan';
 import VictorianHippedCustomerPlan from '../victorian-hipped/VictorianHippedCustomerPlan';
 import PlanDiagramHippedLeanTo from '../../components/PlanDiagramHippedLeanTo';
 import PlanDiagramLeanTo from '../../components/PlanDiagramLeanTo';
@@ -20,7 +23,7 @@ import PlanDiagramLeanTo from '../../components/PlanDiagramLeanTo';
 import {buildDoubleEdwardianGeometry} from '../../lib/geometry/doubleEdwardianGeometry';
 import {DoubleEdwardianPlan} from '../double-edwardian/DoubleEdwardianDesign';
 
-const builders={gable:[buildGableGeometry,GableCustomerPlan],edwardian:[buildEdwardianGeometry,EdwardianCustomerPlan],victorian:[buildVictorianGeometry,VictorianCustomerPlan],'victorian-five':[buildVictorianFiveGeometry,VictorianCustomerPlan],'victorian-hipped':[buildVictorianHippedGeometry,VictorianHippedCustomerPlan]};
+const builders={combination:[buildCombinationGeometry,CombinationPlan],gable:[buildGableGeometry,GableCustomerPlan],edwardian:[buildEdwardianGeometry,EdwardianCustomerPlan],victorian:[buildVictorianGeometry,VictorianCustomerPlan],'victorian-five':[buildVictorianFiveGeometry,VictorianCustomerPlan],'victorian-hipped':[buildVictorianHippedGeometry,VictorianHippedCustomerPlan]};
 export function documentPlan(family,inputs,materials,{separateOutlineStrokes=false,valleyMaterials}={}) {
  if(family==='double-edwardian'){
   const geometry=buildDoubleEdwardianGeometry(inputs);
@@ -35,7 +38,11 @@ export function documentPlan(family,inputs,materials,{separateOutlineStrokes=fal
   return {
    geometry,
    drawing:geometry.valid?<Plan geometry={geometry} separateOutlineStrokes={separateOutlineStrokes} showSurvey={false}/>:null,
-   survey:geometry.valid&&Plan===VictorianCustomerPlan&&geometry.customFacetGeometry?.requiresManufactureReview
+   surveyNotice:geometry.valid && (
+    (family==='victorian' && victorianSurveyChanges(geometry).any) ||
+    (family==='combination' && geometry.appliedFacetGeometry?.requiresManufactureReview)
+   ) ? <VictorianSurveyNotice/> : null,
+   survey:family!=='victorian'&&geometry.valid&&Plan===VictorianCustomerPlan&&geometry.customFacetGeometry?.requiresManufactureReview
     ? <VictorianSurveyFit geometry={geometry}/> : null,
   };
  }
@@ -51,7 +58,8 @@ export function documentPlan(family,inputs,materials,{separateOutlineStrokes=fal
  if(i.roofStyle!=='hippedLeanTo'){
   const geometry=computeLeanToManufactureGeometry({internalProjectionMM:ip,pitchDeg,soffitDepthMM:soffit,frameThicknessMM:sft});
   const roofVentLayout=buildLeanToVentLayout(i,m);
-  return {geometry,roofVentLayout,drawing:<PlanDiagramLeanTo {...common} separateOutlineStrokes={separateOutlineStrokes} sft={sft}
+  const fixedGlazingOpening=buildLeanToFixedGlazing({inputs:i,materials:m,geometry,vents:roofVentLayout}).opening;
+  return {geometry,roofVentLayout,fixedGlazingOpening,drawing:<PlanDiagramLeanTo fixedGlazingOpening={fixedGlazingOpening} {...common} separateOutlineStrokes={separateOutlineStrokes} sft={sft}
    roofVentLayout={roofVentLayout} rafterPositionsMM={i.leanToRafterPositionsMM} leftSupportDepthMM={Number(i.leftSupportDepthMM??70)} rightSupportDepthMM={Number(i.rightSupportDepthMM??70)}
    lip={Number(m.fascia_lip_mm??25)} soffit={soffit} frameOn={Number(m.frame_on_mm??70)} leftOH={leftOH} rightOH={rightOH}
    outlet={i.gutterOutlet??i.gutter_outlet} gutterColor={i.gutterColor??i.gutter_color}/>};

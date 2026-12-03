@@ -9,7 +9,7 @@ export function buildIllustrationSurface({family,geometry:g={},inputs:i={}}){
  const w=Number(g.widthMM??i.internalWidthMM??i.widthMM),p=Number(g.projectionMM??i.internalProjectionMM??i.projMM);
  if(!(w>0&&p>0))return {valid:false,facets:[]};
  let outline,facets,offsets;
- if(['victorian','victorian-five','victorian-hipped'].includes(family)){
+ if(['victorian','victorian-five','victorian-hipped','combination'].includes(family)){
   outline=g.internalOutline;facets=g.facets;
   offsets=outline?.map((a,n)=>{
    if(!g.externalOutline?.[n])return 0;
@@ -43,7 +43,7 @@ export function buildIllustrationSurface({family,geometry:g={},inputs:i={}}){
 }
 const project=p=>({x:.86*p.x-.65*p.y,y:.28*p.x+.4*p.y-p.z});
 const shade=(hex,factor)=>'#'+hex.slice(1).match(/../g).map(v=>Math.max(0,Math.min(255,Math.round(parseInt(v,16)*factor))).toString(16).padStart(2,'0')).join('');
-export default function RoofIsometric({family,geometry,inputs,roofVentLayout}){
+export default function RoofIsometric({family,geometry,inputs,roofVentLayout,fixedGlazingOpening}){
  const surface=buildIllustrationSurface({family,geometry,inputs});
  if(!surface.valid)return null;
  const colour=inputs.tileColour??inputs.tileColor??inputs.tile_color;
@@ -96,6 +96,13 @@ export default function RoofIsometric({family,geometry,inputs,roofVentLayout}){
        <polygon points={poly(insetVent(corners))} fill="#9dbed4"/>
       </g>;
      })}
+     {f.id==='front'&&fixedGlazingOpening&&(()=>{
+      const {xMM:left,widthMM,planHeightMM}=fixedGlazingOpening;
+      const right=left+widthMM;
+      return <polygon aria-label="Fixed glazed bay"
+       points={poly([f.local(left,0),f.local(right,0),f.local(right,planHeightMM),f.local(left,planHeightMM)])}
+       fill="#9dbed4" stroke="#263746" strokeWidth="1.3"/>;
+     })()}
      {vents.map(vent=>{
       const left=vent.xMM,right=left+vent.widthMM,top=projection-vent.planYMM,bottom=top-vent.planHeightMM;
       const inset=14;

@@ -1,6 +1,10 @@
+import {calculateLeanToFixedGlazing, priceLeanToRoof} from '../lib/Calculations/leanToFixedGlazingPricing';
+import {buildLeanToFixedGlazing} from '../lib/geometry/leanToFixedGlazing';
+import {buildLeanToVentLayout} from '../lib/geometry/leanToVentLayout';
+import {computeLeanToManufactureGeometry} from '../lib/leanToManufactureGeometry';
 import GlazingElements from '../components/GlazingElements';
 import {hippedVentQuantitiesByProduct} from '../lib/geometry/hippedLeanToVentLayout';
-import {addRoofVentPricing,calculateRoofVentPricing} from '../lib/Calculations/roofVentPricing';
+import {calculateRoofVentPricing} from '../lib/Calculations/roofVentPricing';
 import {withRoofFrameMaterials} from '../lib/roofFrameThickness';
 import {computeRoofLabour,isSlateCovering,britmetBenchmarkInputs} from '../lib/Calculations/roofLabourPricing';
 import {summaryOrderQuantity} from '../lib/Calculations/summaryOrderQuantity';
@@ -16,7 +20,7 @@ import { Link } from "react-router-dom";
 import { getMaterials } from "../lib/materials";
 import NavTabs from "../components/NavTabs"; 
 import { getCustomers } from "../lib/customers";
-import { computePricing, computeDeliveryPricing, getLabourPricingConfig, saveLabourPricingConfig, getDeliveryPricingConfig, saveDeliveryPricingConfig, getMarkupPricingConfig, saveMarkupPricingConfig } from "../lib/pricing";
+import { computeDeliveryPricing, getLabourPricingConfig, saveLabourPricingConfig, getDeliveryPricingConfig, saveDeliveryPricingConfig, getMarkupPricingConfig, saveMarkupPricingConfig } from "../lib/pricing";
 // adjust relative path if needed
 
 // adjust path if file structure differs
@@ -957,7 +961,22 @@ const ventPricing=calculateRoofVentPricing(
   savedInputs.roofStyle==='hippedLeanTo'?hippedVentQuantitiesByProduct(savedInputs.hippedVentQuantities):savedInputs.roofVentQuantities,
   m,savedInputs.pitchDeg,savedInputs.customerSuppliesVents
 );
-const pricing = addRoofVentPricing(computePricing(
+const glazingInputs = { ...savedInputs, ...totalsInput };
+let fixedGlazingPricing = {};
+if ((!glazingInputs.roofStyle || glazingInputs.roofStyle === 'leanTo') && glazingInputs.leanToFixedGlazing?.bay) {
+  const geometry = computeLeanToManufactureGeometry({
+    internalProjectionMM: Number(glazingInputs.internalProjectionMM ?? glazingInputs.projMM),
+    pitchDeg: Number(glazingInputs.pitchDeg ?? 15),
+    soffitDepthMM: Number(glazingInputs.soffit_mm ?? glazingInputs.eavesOverhangMM ?? 150),
+    frameThicknessMM: Number(m.side_frame_thickness_mm ?? 70),
+  });
+  const vents = buildLeanToVentLayout(glazingInputs, m);
+  const design = buildLeanToFixedGlazing({ inputs: glazingInputs, materials: m, geometry, vents });
+  fixedGlazingPricing = calculateLeanToFixedGlazing(
+    design, geometry, m, savedInputs.manualFixedGlazingNet, glazingInputs.plastics_finish ?? glazingInputs.plasticsColor ?? glazingInputs.plastics_color
+  );
+}
+const pricing = priceLeanToRoof(
   adjustedMaterialsCostForPricing,
   {
     ...m,
@@ -969,7 +988,7 @@ const pricing = addRoofVentPricing(computePricing(
     deliveryCost,
     discountPct,
   }
-),ventPricing);
+,savedInputs.manualFixedGlazingNet,ventPricing,fixedGlazingPricing);
 
 
 
@@ -1013,13 +1032,17 @@ return (
       <Section section="gutters" title="Guttering Elements" lines={gutterLinesAdjusted} totals={gutterTotals} showChargeable={false} />
       <Section section="misc" title="Miscellaneous" lines={miscLinesForSectionAdjusted} totals={miscTotals} showChargeable={false} />
 
-      <GlazingElements pricing={ventPricing} customerSupplies={savedInputs.customerSuppliesVents} onChange={value=>{
+      <GlazingElements fixedPricing={fixedGlazingPricing} materials={m} fixedGlazingNet={savedInputs.manualFixedGlazingNet} onFixedGlazingChange={value=>{
+        localStorage.setItem('leanToInputs',JSON.stringify({...loadInputs(),manualFixedGlazingNet:value}));
+        window.dispatchEvent(new Event('leanToInputs_updated'));
+        refreshVentSupply();
+      }} pricing={ventPricing} customerSupplies={savedInputs.customerSuppliesVents} onChange={value=>{
         localStorage.setItem('leanToInputs',JSON.stringify({...loadInputs(),customerSuppliesVents:value}));
         window.dispatchEvent(new Event('leanToInputs_updated'));
         refreshVentSupply();
       }}/>
       {summaryMaterials.ventNogginMaterials?.joistM>0&&<p>Vent noggins included in timber costs: £{summaryMaterials.ventNogginMaterials.cost.toFixed(2)} ex VAT before roof markup.</p>}
-      <SummaryPricingOverview sellingPriceReady={!ventPricing.error&&!summaryMaterials.coveringPricingErrors?.length&&summaryMaterials.leanToRafterLayout?.valid!==false&&summaryMaterials.manufactureGeometry?.manualRafterLayout?.valid!==false} sellingPriceMessage={ventPricing.error||summaryMaterials.coveringPricingErrors?.join(" ")||(summaryMaterials.leanToRafterLayout?.errors??summaryMaterials.manufactureGeometry?.manualRafterLayout?.errors)?.join(' ')} baseCost={overallCost+(ventPricing.cost??0)} materialsCost={summaryMaterials.materialsCostForPricing+(ventPricing.cost??0)} materialsWeight={overallWeight} installedWeight={installedWeight} plasterboardQty={plasterboardQty} labour={labour} delivery={deliveryResult} pricing={pricing} labourConfig={labourConfig} deliveryConfig={deliveryConfig} markupConfig={markupConfig} overrideDays={labourDaysOverride} onLabourConfig={updateLabourConfig} onDeliveryConfig={updateDeliveryConfig} onMarkupConfig={updateMarkupConfig} onOverride={value=>{setLabourDaysOverride(value);localStorage.setItem('leanToInputs',JSON.stringify({...loadInputs(),labourDaysOverride:value}));}}/>
+      <SummaryPricingOverview sellingPriceReady={!fixedGlazingPricing.error&&!ventPricing.error&&!summaryMaterials.coveringPricingErrors?.length&&summaryMaterials.leanToRafterLayout?.valid!==false&&summaryMaterials.manufactureGeometry?.manualRafterLayout?.valid!==false} sellingPriceMessage={fixedGlazingPricing.error||ventPricing.error||summaryMaterials.coveringPricingErrors?.join(" ")||(summaryMaterials.leanToRafterLayout?.errors??summaryMaterials.manufactureGeometry?.manualRafterLayout?.errors)?.join(' ')} baseCost={overallCost+(ventPricing.cost??0)+(pricing.manualFixedGlazingCost??0)+(fixedGlazingPricing.cost??0)} materialsCost={summaryMaterials.materialsCostForPricing+(ventPricing.cost??0)+(pricing.manualFixedGlazingCost??0)+(fixedGlazingPricing.cost??0)} materialsWeight={overallWeight} installedWeight={installedWeight} plasterboardQty={plasterboardQty} labour={labour} delivery={deliveryResult} pricing={pricing} labourConfig={labourConfig} deliveryConfig={deliveryConfig} markupConfig={markupConfig} overrideDays={labourDaysOverride} onLabourConfig={updateLabourConfig} onDeliveryConfig={updateDeliveryConfig} onMarkupConfig={updateMarkupConfig} onOverride={value=>{setLabourDaysOverride(value);localStorage.setItem('leanToInputs',JSON.stringify({...loadInputs(),labourDaysOverride:value}));}}/>
 
     </div>
   </div>

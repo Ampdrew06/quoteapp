@@ -13,7 +13,7 @@ import './customerRoofDocument.css';
 import './quotationPack.css';
 import {customerOrderNotes,documentSupplyNotes,orderFormInternalCover,supplyOmissionNotes} from './documentSupplyNotes';
 
-const titles={'lean-to':'Lean-To',gable:'Gable',edwardian:'Edwardian',victorian:'3 Facet Victorian','victorian-five':'5 Facet Victorian','victorian-hipped':'Victorian Hipped Lean-To','double-edwardian':'Double Hipped Edwardian'};
+const titles={combination:'Half/Half','lean-to':'Lean-To',gable:'Gable',edwardian:'Edwardian',victorian:'3 Facet Victorian','victorian-five':'5 Facet Victorian','victorian-hipped':'Victorian Hipped Lean-To','double-edwardian':'Double Hipped Edwardian'};
 const products={britmetShingle:'Britmet',britmet:'Britmet',liteSlate:'LiteSlate',liteslate:'LiteSlate',metrotileShingle:'Metrotile',metrotile:'Metrotile',tapcoSlate:'Tapco',tapco:'Tapco'};
 const GBP=new Intl.NumberFormat('en-GB',{style:'currency',currency:'GBP'});
 const money=value=>GBP.format(Number(value));
@@ -37,15 +37,19 @@ export function roofDocumentData(record,customer,geometry={},family,{includeOrde
  const product=products[i.tileProductId??i.tileSystem??i.tile_system];
  // Double Hipped Edwardian uses square guttering when a saved design omits the profile.
  const profile=present(i.gutterProfile,i.gutter_profile,family==='double-edwardian'?'square':undefined);
+ const combinationSides=[geometry.leftSide??i.leftSide,geometry.rightSide??i.rightSide];
+ const roof=family==='combination'&&combinationSides.every(side=>['edwardian','victorian'].includes(side))
+  ? combinationSides.map(titleCase).join(' / ')
+  : i.roofStyle==='hippedLeanTo'?'Hipped Lean-To':titles[family];
  const gutter=String(profile).trim().toLowerCase()==='none'?'None':present([titleCase(i.gutterColour??i.gutterColor??i.gutter_color),titleCase(profile)].filter(Boolean).join(' ')+(profile?' (Round Pipe)':''),'—');
  return {
   name:present(record.customer_name,customer?.name,'—'),reference:present(record.manual_reference,i.customerReference,i.quoteRef,'—'),
   quote:record.quote_number,job:record.job_number,processed:date(record.created_at),
-  roof:i.roofStyle==='hippedLeanTo'?'Hipped Lean-To':titles[family],
+  roof,
   product:excludedSections.has('tiles')?'Not Included':product??'Tile',colour:excludedSections.has('tiles')?'Not Included':present(i.tileColour,i.tileColor,i.tile_color,'—'),
   fascia:present([i.fasciaColour??titleCase(i.plasticsColour??i.plasticsColor??i.plastics_color),i.soffitColour].filter(Boolean).join(' / '),'—'),
   tilesNotIncluded:excludedSections.has('tiles'),
-  supplyNotes:[...supply.notes,...valleyScope,...(p.roofVents?.openingNote?[p.roofVents.openingNote]:[])],notIncluded:supply.notIncluded,
+  supplyNotes:[...supply.notes,...valleyScope,...(p.fixedGlazingNote?[p.fixedGlazingNote]:Number(p.manualFixedGlazingCost??p.manualFixedGlazingNet)>0?['Fixed glazed unit included. Glass specification to be confirmed.']:[]),...(p.roofVents?.openingNote?[p.roofVents.openingNote]:[])],notIncluded:supply.notIncluded,
   gutter:excludedSections.has('gutters')?'Not Included':gutter,width:mm(present(s.internalWidthMM,i.internalWidthMM,i.widthMM)),projection:mm(present(s.internalProjectionMM,i.internalProjectionMM,i.projMM)),
   height:mm(present(geometry.finishedHeightMM,geometry.externalFinishedHeightMM,geometry.finishedRoofHeightMM,geometry.calculatedMaximumFinishedHeightMM,s.externalFinishedHeightMM)),
   pitch:present(s.pitchDeg,geometry.pitchDeg,i.pitchDeg),
@@ -77,7 +81,7 @@ function DocumentNotes({data:d,order=false,quotation=false}){
  {entries.length?<ul>{entries.map((note,index)=><li key={index}>{note}</li>)}</ul>:<div className="rd-notes-space"/>}
  </section>;
 }
-function Quotation({data:d,drawing,preview,survey}){
+function Quotation({data:d,drawing,preview,survey,surveyNotice}){
  const notesBox=useRef(null);
  const notesList=useRef(null);
  const [continued,setContinued]=useState(false);
@@ -101,6 +105,7 @@ function Quotation({data:d,drawing,preview,survey}){
  return <><article className="rd-sheet rd-quotation">
   <section className="rd-q-main"><h1>TIMBERLITE ROOF CONFIRMATION</h1>
    <div className="rd-plan">{drawing}</div>
+   {surveyNotice}
    <div className="rd-dimensions">Dimensions are in millimetres. The plan identifies internal and external sizes.</div>
    <section ref={notesBox} className="rd-notes rd-locked-notes" aria-label="Quotation notes">
     <h3>Notes</h3>
@@ -185,7 +190,7 @@ export default function CustomerRoofDocument({order=false}){
     {ready&&<div className="rd-actions"><button type="button" onClick={print}>Print / Save as PDF</button>{d.email&&<a href={`mailto:${encodeURIComponent(d.email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`}>Open email draft</a>}<span>Choose Save as PDF, then attach it to your email.</span></div>}
    </div>
    {ready&&(order?<ModernOrderForm key={record.id} data={d}/>:<>
-    <Quotation data={d} drawing={plan.drawing} survey={plan.survey} preview={<RoofIsometric family={family} geometry={plan.geometry} roofVentLayout={plan.roofVentLayout} inputs={record.inputs_json??{}}/>}/>
+    <Quotation data={d} drawing={plan.drawing} survey={plan.survey} surveyNotice={plan.surveyNotice} preview={<RoofIsometric family={family} geometry={plan.geometry} roofVentLayout={plan.roofVentLayout} fixedGlazingOpening={plan.fixedGlazingOpening} inputs={record.inputs_json??{}}/>}/>
     {includeOrder&&<ModernOrderForm key={record.id} data={d}/>}
    </>)}
   </main>

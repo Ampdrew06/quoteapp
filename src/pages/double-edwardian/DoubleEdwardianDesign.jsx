@@ -20,12 +20,15 @@ import {buildDoubleEdwardianGeometry,doubleEdwardianDefaults} from '../../lib/ge
 const KEY='doubleEdwardianGeometryDraft';
 const mm=n=>Number(n.toFixed(1));
 const card={border:'1px solid #e5e7eb',borderRadius:12,padding:12,marginTop:16,background:'#fff'};
-export function DoubleEdwardianPlan({geometry:g,valleyFinish,onMoveVent,separateOutlineStrokes=false,manufacture=false}){
+export function DoubleEdwardianPlan({geometry:g,valleyFinish,onMoveVent,separateOutlineStrokes=false,manufacture=false,ringBeamSchedule}){
  if(!g?.valid||!g.layout?.hangers)return null;
  const width=940;
- const s=Math.min(720/g.externalWidthMM,490/g.externalProjectionMM);
- const left=(width-g.externalWidthMM*s)/2;
- const x=v=>left+(v+g.extensionMM)*s,y=v=>118+v*s;
+ const sideAllowance=side=>ringBeamSchedule?.members.find(member=>member.side===side)?.ringBeam.baseWidthMM ?? g.extensionMM;
+ const leftAllowance=sideAllowance('left'),rightAllowance=sideAllowance('right');
+ const externalWidth=g.widthMM+leftAllowance+rightAllowance;
+ const s=Math.min(720/externalWidth,490/g.externalProjectionMM);
+ const left=(width-externalWidth*s)/2;
+ const x=v=>left+(v+leftAllowance)*s,y=v=>118+v*s;
  const footprintBottom=y(g.externalProjectionMM);
  const dimensionBottom=footprintBottom+64;
  const diagramHeight=dimensionBottom+18;
@@ -35,9 +38,9 @@ export function DoubleEdwardianPlan({geometry:g,valleyFinish,onMoveVent,separate
  const coords=points=>points.map(p=>`${x(p.xMM)},${y(p.yMM)}`).join(' ');
  return <><svg viewBox={`0 0 ${width} ${diagramHeight}`} role="img" aria-label="Double Hipped Edwardian plan, valley plate at rear" style={{display:'block',width:'100%',height:'auto',fontFamily:'Inter,system-ui,Arial'}}><defs><marker id="double-ed-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M1 1 L9 5 L1 9 Z" fill="#fff" stroke="#334155" strokeLinejoin="round"/></marker></defs>
  <text x={width/2} y="23" textAnchor="middle" fontSize="13" fontWeight="600">Rear / valley side</text>
- <QuotationOutline editable={separateOutlineStrokes} x={x(-g.extensionMM)} y={y(0)} width={g.externalWidthMM*s} height={g.externalProjectionMM*s} fill="#f8fafc" stroke="#94a3b8"/>
+ <QuotationOutline editable={separateOutlineStrokes} x={x(-leftAllowance)} y={y(0)} width={externalWidth*s} height={g.externalProjectionMM*s} fill="#f8fafc" stroke="#94a3b8"/>
  <QuotationOutline editable={separateOutlineStrokes} x={x(0)} y={y(0)} width={g.widthMM*s} height={g.projectionMM*s} fill="none" stroke="#111827" strokeWidth="2"/>
- <QuotationOutline editable={separateOutlineStrokes} x={left} y={bandTop} width={g.externalWidthMM*s} height="20" fill="none" stroke="#111827"/>
+ <QuotationOutline editable={separateOutlineStrokes} x={left} y={bandTop} width={externalWidth*s} height="20" fill="none" stroke="#111827"/>
  <text x={width/2} y={bandTop+10} dominantBaseline="central" textAnchor="middle" fontSize="11">{valleyFinish==='epdm'?'EPDM Rubber/OSB Valley':'OSB Valley'}</text>
  {g.layout.members.map(r=><g key={r.id}>{line(r.start,r.end,r.kind==='Hip'?'#111827':g.layout.groups.find(f=>f.id===r.facet)?.ventSupportCentresMM?.some(p=>Math.abs(p-r.positionMM)<0.01)?'#0f766e':'#2563eb',r.kind==='Hip'?2:1.3)}<text x={x((r.start.x+r.end.x)/2)+5} y={y((r.start.y+r.end.y)/2)-5} fontSize="10" fill={r.kind==='Hip'?'#111827':'#2563eb'}>{r.id}</text></g>)}{line(...g.ridge)}{g.layout.ridge&&<text x={x((g.ridge[0].x+g.ridge[1].x)/2)+8} y={y((g.ridge[0].y+g.ridge[1].y)/2)-8} fontSize="10" fill="#111827">{g.layout.ridge.id}</text>}
  {g.layout.groups.map(f=>{
@@ -46,7 +49,7 @@ export function DoubleEdwardianPlan({geometry:g,valleyFinish,onMoveVent,separate
   const perimeter=[0,...f.centresMM,f.length];
   const label=(position,value,outside,key)=>{
    const a=f.point(position);
-   const cx=isSide?(outside?(isLeft?left-9:left+g.externalWidthMM*s+9):x(a.x)+(isLeft?12:-12)):x(a.x);
+   const cx=isSide?(outside?(isLeft?left-9:left+externalWidth*s+9):x(a.x)+(isLeft?12:-12)):x(a.x);
    const cy=isSide?y(a.y):(outside?(isRear?bandTop-9:footprintBottom+15):y(a.y)+(isRear?13:-10));
    return <text key={key} x={cx} y={cy} textAnchor="middle" dominantBaseline="central" transform={isSide?`rotate(-90 ${cx} ${cy})`:undefined} fontSize={outside?11:9} fontWeight={outside?700:400} fill="#111827">{mm(value)}</text>;
   };
@@ -83,9 +86,9 @@ export function DoubleEdwardianPlan({geometry:g,valleyFinish,onMoveVent,separate
    })}
   </g>;
  })}
- {dim(x(0),55,x(g.widthMM),55,`${mm(g.widthMM)} int`)}{dim(x(-g.extensionMM),dimensionBottom,x(g.widthMM+g.extensionMM),dimensionBottom,`${mm(g.externalWidthMM)} ext`)}
- {dim(x(g.widthMM+g.extensionMM)+80,bandTop,x(g.widthMM+g.extensionMM)+80,y(g.projectionMM),`${mm(g.projectionMM)} int`,true)}
- {dim(x(-g.extensionMM)-45,bandTop,x(-g.extensionMM)-45,y(g.externalProjectionMM),`${mm(g.externalProjectionMM)} ext`,true)}
+ {dim(x(0),55,x(g.widthMM),55,`${mm(g.widthMM)} int`)}{dim(x(-leftAllowance),dimensionBottom,x(g.widthMM+rightAllowance),dimensionBottom,`${ringBeamSchedule ? Math.round(externalWidth) : mm(externalWidth)} ext`)}
+ {dim(x(g.widthMM+rightAllowance)+80,bandTop,x(g.widthMM+rightAllowance)+80,y(g.projectionMM),`${mm(g.projectionMM)} int`,true)}
+ {dim(x(-leftAllowance)-45,bandTop,x(-leftAllowance)-45,y(g.externalProjectionMM),`${mm(g.externalProjectionMM)} ext`,true)}
  </svg>
  {onMoveVent&&g.layout.unplacedVents?.length>0&&<p role="status">Vent positions to confirm. No clear opening found on {g.layout.unplacedVents.map(item=>`${item.label} (${item.count})`).join(', ')}.</p>}
  </>;

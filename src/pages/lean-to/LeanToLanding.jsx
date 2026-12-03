@@ -1,8 +1,11 @@
+import LeanToFixedGlazingOptions from '../../components/LeanToFixedGlazingOptions';
+import {buildLeanToFixedGlazing} from '../../lib/geometry/leanToFixedGlazing';
+import {calculateLeanToFixedGlazing, priceLeanToRoof} from '../../lib/Calculations/leanToFixedGlazingPricing';
 import HippedLeanToVentOptions from '../../components/HippedLeanToVentOptions';
 import {buildHippedLeanToVentLayout,hippedVentQuantitiesByProduct} from '../../lib/geometry/hippedLeanToVentLayout';
 import { buildLeanToVentLayout } from '../../lib/geometry/leanToVentLayout';
 import RoofVentOptions from '../../components/RoofVentOptions';
-import {addRoofVentPricing,calculateRoofVentPricing} from '../../lib/Calculations/roofVentPricing';
+import {calculateRoofVentPricing} from '../../lib/Calculations/roofVentPricing';
 import MetrotileCarriageField from "../../components/MetrotileCarriageField";
 import { tileColoursFor } from "../../lib/tileColours";
 import CustomerPicker from '../../components/CustomerPicker';
@@ -36,7 +39,7 @@ import PlanDiagramLeanTo from "../../components/PlanDiagramLeanTo";
 import { useLocation, useNavigate } from "react-router-dom";
 import NavTabs from "../../components/NavTabs";
 import { getCurrentCustomer } from "../../lib/customers";
-import { computePricing, computeDeliveryPricing, getLabourPricingConfig, getDeliveryPricingConfig, getMarkupPricingConfig } from "../../lib/pricing";
+import { computeDeliveryPricing, getLabourPricingConfig, getDeliveryPricingConfig, getMarkupPricingConfig } from "../../lib/pricing";
 import { getNextQuoteNumber, updateQuote, saveQuote as saveQuoteToCloud } from "../../lib/quotes";
 import TemplateGeometryVisualizer from "../../components/TemplateGeometryVisualizer";
 import WallplateGeometryVisualizer from "../../components/WallplateGeometryVisualizer";
@@ -142,6 +145,7 @@ const grid2Responsive = {
   const [rightSupportDepthMM, setRightSupportDepthMM] = useState(70);
   const [roofVentOffsetsMM,setRoofVentOffsetsMM]=useState({});
   const [hippedVentQuantities,setHippedVentQuantities]=useState({});
+  const [leanToFixedGlazing,setLeanToFixedGlazing]=useState(null);
   const [roofVentQuantities,setRoofVentQuantities]=useState({});
   const [roofStyle, setRoofStyle] = useState(location.state?.roofStyle || "leanTo");
   const [bossArrangement, setBossArrangement] = useState("offset");
@@ -208,6 +212,7 @@ useEffect(() => {
 }
 
     const stored = JSON.parse(raw) || {};
+    setLeanToFixedGlazing(stored.leanToFixedGlazing??null);
     setRoofVentQuantities(stored.roofVentQuantities??{});
     setHippedVentQuantities(stored.hippedVentQuantities??{});
     setRoofVentOffsetsMM(stored.roofVentOffsetsMM??{});
@@ -454,7 +459,7 @@ window.dispatchEvent(new Event("summary_adjustments_updated"));
 
         // Reset local state (blank/default form)
         setWidth("");setFrameThicknessMM(70);
-        setLeanToRafterPositionsMM(null);setHippedRafterPositionsMM(null);setRoofVentQuantities({});setRoofVentOffsetsMM({});setHippedVentQuantities({});
+        setLeanToRafterPositionsMM(null);setHippedRafterPositionsMM(null);setRoofVentQuantities({});setLeanToFixedGlazing(null);setRoofVentOffsetsMM({});setHippedVentQuantities({});
         setProj("");
         setPitch(15);
         setLeftWall(false);
@@ -787,7 +792,11 @@ useEffect(() => {
 
   // ——— Persist to match the rest of the app ———
 const persistInputs = (opts = {}) => {
+  let manualFixedGlazingNet;
+  try { manualFixedGlazingNet=JSON.parse(localStorage.getItem('leanToInputs')||'{}')?.manualFixedGlazingNet; } catch {}
+
   const payload = {
+  leanToFixedGlazing:roofStyle==='leanTo'?leanToFixedGlazing:null,
   roofVentQuantities:roofStyle==='leanTo'?roofVentQuantities:null,
   hippedVentQuantities:roofStyle==='hippedLeanTo'?hippedVentQuantities:null,
   roofVentOffsetsMM:roofStyle==='leanTo'?roofVentOffsetsMM:null,
@@ -885,6 +894,7 @@ deliveryDistanceMiles:
 
 // NEW: whether the quote/plan panel is currently shown
 showQuote: opts.overrideShowQuote ?? showQuote,
+manualFixedGlazingNet,
   };
 
   localStorage.setItem("leanToInputs", JSON.stringify(normalizeBossArrangementInputs(payload)));
@@ -1060,6 +1070,7 @@ const totalsInput = useMemo(
         ? null
         : num(specifiedSideSoffitMM, 0),
 
+    leanToFixedGlazing: roofStyle === "leanTo" ? leanToFixedGlazing : null,
     widthMM: num(widthMM, 0),
     projMM: num(projMM, 0),
     pitchDeg: num(pitchDeg, 15),
@@ -1080,7 +1091,7 @@ const totalsInput = useMemo(
     gutterOutlet,
     gutterColor,
   }),
-  [frameThicknessMM, roofVentQuantities, roofVentOffsetsMM, hippedVentQuantities,
+  [frameThicknessMM, leanToFixedGlazing, roofVentQuantities, roofVentOffsetsMM, hippedVentQuantities,
     leanToRafterPositionsMM,
   hippedRafterPositionsMM,
     roofStyle,
@@ -1135,6 +1146,29 @@ const universalMaterialsCostForPricing = summaryMaterials.materialsCostForPricin
 const activeRoofVents=roofStyle==='leanTo'?roofVentQuantities:hippedVentQuantitiesByProduct(hippedVentQuantities);
 const customerSuppliesVents=readCustomerVentSupply();
 const ventPricing=useMemo(()=>calculateRoofVentPricing(activeRoofVents,m,pitchDeg,customerSuppliesVents),[activeRoofVents,m,pitchDeg,customerSuppliesVents]);
+const leanToManufactureGeom = useMemo(
+  () =>
+    computeLeanToManufactureGeometry({
+      internalProjectionMM: num(projMM),
+      pitchDeg: num(pitchDeg, 15),
+      soffitDepthMM: num(eavesOverhangMM, 150),
+      frameThicknessMM:
+        num(m.side_frame_thickness_mm, 70),
+    }),
+  [
+    projMM,
+    pitchDeg,
+    eavesOverhangMM,
+    m,
+  ]
+);
+
+const fixedGlazing=roofStyle==='leanTo'?buildLeanToFixedGlazing({
+ inputs:{widthMM,projMM,leanToRafterPositionsMM,leanToFixedGlazing},materials:m,geometry:leanToManufactureGeom,vents:ventLayout,
+}):{};
+const fixedGlazingPricing = calculateLeanToFixedGlazing(
+  fixedGlazing, leanToManufactureGeom, m, savedSummaryInputs.manualFixedGlazingNet, plasticsColor
+);
 const pricing = useMemo(() => {
   const labourConfig = getLabourPricingConfig();
 
@@ -1159,7 +1193,7 @@ console.log("DO_PRICE_DEBUG", {
   deliveryDistanceMiles,
 });
 const benchmark=isSlateCovering(tileSystem)?buildSummaryMaterialsModel({inputs:britmetBenchmarkInputs({...savedSummaryInputs,...totalsInput}),materials:m,exclusions:summaryExclusions,adjustments:summaryQuantityAdjustments,addedItems:readSummaryAddedItems()}):null;
-return addRoofVentPricing(computePricing(
+return priceLeanToRoof(
   universalMaterialsCostForPricing,
   {
     ...m,
@@ -1171,11 +1205,13 @@ return addRoofVentPricing(computePricing(
   deliveryCost: deliveryResult.deliveryCost,
   discountPct,
 }
-),ventPricing);
+,savedSummaryInputs.manualFixedGlazingNet,ventPricing,fixedGlazingPricing);
 }, [
   ventPricing,
+  fixedGlazingPricing,
   universalMaterialsCostForPricing,
   summaryAdjustmentTick,
+  savedSummaryInputs.manualFixedGlazingNet,
   m,
   widthMM,
   projMM,
@@ -1289,23 +1325,6 @@ const extWidthMM = useMemo(() => {
   const theta = (num(pitchDeg) * Math.PI) / 180;
   const slopeMM = extProjectionMM / Math.cos(theta);
   const riseMM = extProjectionMM * Math.tan(theta);
-
-const leanToManufactureGeom = useMemo(
-  () =>
-    computeLeanToManufactureGeometry({
-      internalProjectionMM: num(projMM),
-      pitchDeg: num(pitchDeg, 15),
-      soffitDepthMM: num(eavesOverhangMM, 150),
-      frameThicknessMM:
-        num(m.side_frame_thickness_mm, 70),
-    }),
-  [
-    projMM,
-    pitchDeg,
-    eavesOverhangMM,
-    m,
-  ]
-);
 
 const externalFinishedHeightMM = roofStyle === 'hippedLeanTo'
   ? hippedGeom?.finishedRoofHeightMM ?? 0
@@ -1460,6 +1479,10 @@ const misc = React.useMemo(() => {
 
 // Can we generate a quote yet?
 
+const changeFixedGlazing=value=>{
+ setLeanToFixedGlazing(value);
+ persist({leanToFixedGlazing:value});
+};
 const missingWidth = !Number(widthMM);
 const missingProjection = !Number(projMM);
 const missingPostcode = !isAdmin && !String(deliveryPostcode || "").trim();
@@ -1473,10 +1496,11 @@ const hippedDesignErrors = validateTradeHippedDesign({
   resolvedRightHipWidthMM:hippedGeom?.rightPitchDerivedHipWidthMM,
 });
 const showDesignError = hippedDesignErrors.length > 0 && (showQuote || quoteError || (widthMM !== "" && projMM !== ""));
-const showQuoteResult = showQuote && !tradeSizeBlocked && !ventPricing.error && !coveringPricingError && summaryMaterials.leanToRafterLayout?.valid!==false&&hippedGeom?.manualRafterLayout?.valid!==false && hippedDesignErrors.length === 0 && (!isCentralBoss || centralPricingReady);
+const showQuoteResult = showQuote && !tradeSizeBlocked && !ventPricing.error && !fixedGlazingPricing.error && !coveringPricingError && summaryMaterials.leanToRafterLayout?.valid!==false&&hippedGeom?.manualRafterLayout?.valid!==false && hippedDesignErrors.length === 0 && (!isCentralBoss || centralPricingReady);
 const leanToPlan = (
   <PlanDiagramLeanTo
     roofVentLayout={ventLayout}
+    fixedGlazingOpening={fixedGlazing.opening}
     canMoveVent={canMoveVent}
     onMoveVent={positionVent}
     rafterPositionsMM={leanToRafterPositionsMM}
@@ -1504,7 +1528,7 @@ const collapseQuoteInputs = showQuote && !tradeSizeBlocked && !quoteInputsExpand
 const canQuote =
   !tradeSizeBlocked &&
   hippedDesignErrors.length === 0 &&
-  centralPricingReady && !coveringPricingError && !ventPricing.error &&
+  centralPricingReady && !coveringPricingError && !ventPricing.error && !fixedGlazingPricing.error &&
   summaryMaterials.leanToRafterLayout?.valid!==false&&hippedGeom?.manualRafterLayout?.valid!==false &&
   !missingWidth &&
   !missingProjection &&
@@ -1561,6 +1585,7 @@ return miles;
 };
 
   const onGetQuote = async () => {
+  if(fixedGlazingPricing.error){setQuoteError(fixedGlazingPricing.error);return;}
   if (tradeSizeBlocked) return;
   if (hippedDesignErrors.length) { setQuoteError(missingWidth || missingProjection ? hippedDesignErrors.join(" ") : "");setQuoteInputsExpanded(true);setShowQuote(false);return; }
   if (ventPricing.error) { setQuoteError(ventPricing.error); return; }
@@ -1612,7 +1637,7 @@ setQuoteInputsExpanded(false);
     clearActiveDesignRecord();
     // clear UI
     setWidth("");setFrameThicknessMM(70);
-        setLeanToRafterPositionsMM(null);setHippedRafterPositionsMM(null);setRoofVentQuantities({});setRoofVentOffsetsMM({});setHippedVentQuantities({});
+        setLeanToRafterPositionsMM(null);setHippedRafterPositionsMM(null);setRoofVentQuantities({});setLeanToFixedGlazing(null);setRoofVentOffsetsMM({});setHippedVentQuantities({});
     setProj("");
     setPitch(15);
     setLeftWall(false);
@@ -1668,6 +1693,7 @@ setQuoteInputsExpanded(false);
   };
 
   const handleSaveQuote = async (asNew = false) => {
+  if(fixedGlazingPricing.error){alert(fixedGlazingPricing.error);return;}
   if (tradeSizeBlocked) return;
   if(summaryMaterials.leanToRafterLayout?.valid===false||summaryMaterials.manufactureGeometry?.manualRafterLayout?.valid===false){alert((summaryMaterials.leanToRafterLayout?.errors??summaryMaterials.manufactureGeometry?.manualRafterLayout?.errors??[]).join(' '));return;}
   asNew = asNew === true;
@@ -1693,6 +1719,7 @@ if (!isAdmin && !manualReference) {
   const updating = currentRecord && !asNew;
   const nextQuoteNumber = updating ? currentRecord.quote_number : await getNextQuoteNumber();
   const payload = {
+  leanToFixedGlazing:roofStyle==='leanTo'?leanToFixedGlazing:null,
   roofVentQuantities:roofStyle==='leanTo'?roofVentQuantities:null,
   hippedVentQuantities:roofStyle==='hippedLeanTo'?hippedVentQuantities:null,
   roofVentOffsetsMM:roofStyle==='leanTo'?roofVentOffsetsMM:null,
@@ -1793,7 +1820,7 @@ if (!isAdmin && !manualReference) {
     gross: Number((pricing.gross ?? 0).toFixed(2)),
   };
 
-  const materialsCost = Number((summaryMaterials.materialsCostForPricing + (ventPricing.cost ?? 0)).toFixed(2));
+  const materialsCost = Number((pricing.materialsCost + (ventPricing.cost ?? 0) + (fixedGlazingPricing.cost ?? 0)).toFixed(2));
   const labourCost = Number(pricing.labourCost.toFixed(2));
   const delivery = Number(pricing.delivery.toFixed(2));
 
@@ -1813,9 +1840,12 @@ manual_reference: manualReference,
       labourCost,
       delivery,
       netCost: Number((materialsCost + labourCost + delivery).toFixed(2)),
-      materialSections: {...summaryMaterials.pricingSections,...(ventPricing.count?{glazing:ventPricing.cost}:{})},
+      materialSections: {...summaryMaterials.pricingSections,...((ventPricing.count||pricing.manualFixedGlazingCost||fixedGlazingPricing.rows)?{glazing:(ventPricing.cost??0)+(pricing.manualFixedGlazingCost??0)+(fixedGlazingPricing.cost??0)}:{})},
       ...(ventPricing.count?{roofVents:ventPricing}:{}),
       vatRate: pricing.vatRate,
+      ...(fixedGlazingPricing.rows ? { fixedGlazing: fixedGlazingPricing } : {}),
+      ...(fixedGlazing.note?{fixedGlazingNote:fixedGlazing.note}:{}),
+      ...(pricing.manualFixedGlazingCost?{manualFixedGlazingCost:pricing.manualFixedGlazingCost}:{}),
       net: Number((pricing.net ?? 0).toFixed(2)),
       vat: Number((pricing.vat ?? 0).toFixed(2)),
       gross: Number((pricing.gross ?? 0).toFixed(2)),
@@ -1926,7 +1956,7 @@ frontRafterLayout={
 ) : leanToPlan;
 const hasVentPreview = roofStyle === "hippedLeanTo"
   ? hippedDesignErrors.length === 0 && hippedVentLayout.openings.length > 0
-  : roofStyle === "leanTo" && ventLayout.openings.length > 0;
+  : roofStyle === "leanTo" && (ventLayout.openings.length > 0||!!fixedGlazing.opening);
     
   return (
     <div className="min-h-screen" style={{ fontFamily: "Inter, system-ui, Arial" }}>
@@ -2344,6 +2374,7 @@ onChange={(e) => {
         </label>
       )}
     </div>
+    {isAdmin&&roofStyle==="leanTo"&&<LeanToFixedGlazingOptions value={leanToFixedGlazing} result={fixedGlazing} pricingError={fixedGlazingPricing.error} onChange={changeFixedGlazing}/>}
     {roofStyle === "leanTo" && (
       <RoofVentOptions
         quantities={roofVentQuantities}
