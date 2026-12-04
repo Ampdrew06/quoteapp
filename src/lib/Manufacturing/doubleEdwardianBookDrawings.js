@@ -1,3 +1,4 @@
+import {doubleEdwardianBayNumbers} from './doubleEdwardianBayNumbers';
 import {buildDoubleEdwardianMemberReview} from './doubleEdwardianMemberReview';
 import {buildRingBeamManufactureCuts} from './ringBeamManufactureSchedule';
 import {calculateSparHookEnd} from '../geometry/hipPerimeterIntersection';
@@ -38,9 +39,10 @@ export function buildDoubleEdwardianBookDrawings({geometry:g,eaves,ring,truss,me
  }));
  const byId=new Map(reviews.map(member=>[member.id,member]));
  const trusses=g.layout.trusses.map(row=>({...row,members:row.legs.map(id=>byId.get(id))}));
+ const bayNumbers=doubleEdwardianBayNumbers(g.layout.groups);
  const ringBeams=ring.members.map((member,index)=>{
   const beam=member.ringBeam,manufactureRef=g.layout.ringbeams[index].id;
-  return {manufactureRef,cuts:buildRingBeamManufactureCuts(beam),bays:beam.bayWidthsMM.map(widthMM=>({widthMM}))};
+  return {manufactureRef,upstandBayOrder:bayNumbers[member.side],cuts:buildRingBeamManufactureCuts(beam),bays:beam.bayWidthsMM.map(widthMM=>({widthMM}))};
  });
  return {members,trusses,ringBeams,truss,geometry:g};
 }

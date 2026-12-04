@@ -110,15 +110,15 @@ export function buildAutomaticRoofTiling({
           ...opening,
           xMM: opening.xMM + leftAllowanceMM,
           yMM: opening.yMM + finishedTileSlopeMM - internalSlope,
-        })), ...(fixedGlazing ? [{
-          id: 'fixed-glazing-bay',
+        })), ...(fixedGlazing?.openings??[]).map((opening,index)=>({
+          id: `fixed-glazing-bay-${index+1}`,
           type: 'fixedGlazing',
           label: 'Fixed glazing bay',
-          xMM: fixedGlazing.xMM + leftAllowanceMM,
-          widthMM: fixedGlazing.widthMM,
+          xMM: opening.xMM + leftAllowanceMM,
+          widthMM: opening.widthMM,
           yMM: 0,
           heightMM: finishedTileSlopeMM,
-        }] : [])],
+        }))],
       };
       geometry.facets = [geometry.mainFacet];
       // The opening-aware calculator accepts rectangular facets by dimensions.

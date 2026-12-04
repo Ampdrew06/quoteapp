@@ -1,3 +1,4 @@
+import DoubleEdwardianGlassEstimate from './DoubleEdwardianGlassEstimate';
 import DoubleEdwardianBookDrawings from './DoubleEdwardianBookDrawings';
 import {manufactureFrontSupply} from '../documents/documentSupplyNotes';
 import {doubleEdwardianTileLabels} from '../../lib/doubleEdwardianTileOptions';
@@ -93,7 +94,7 @@ function WorkshopPage({page}){
  return <><DoubleEdwardianNavigation showScope={page!=='plan-manufacture'}/><main className={page==='plan-manufacture'?'de-workshop de-book':'de-workshop'}>
  {page!=='plan-manufacture'&&<><h1>{title} — Double Hipped Edwardian</h1>
  <SummaryQuoteIdentity inputs={inputs} family="double-edwardian"/></>}
- {!model.valid?<p role="status">{model.errors.join(' ')} <Link to="/quote/double-edwardian">Open Design/Options</Link></p>:<><WorkshopContent page={page} model={model} inputs={inputs} customers={customers}/>{page==='technical'&&<><DoubleEdwardianValleyReview geometry={model.audits.geometry} inputs={inputs} onChange={update}/><DoubleEdwardianPricing detailed inputs={inputs} materials={getMaterials()} customers={customers} onChange={update}/></>}</>}
+ {!model.valid?<p role="status">{model.errors.join(' ')} <Link to="/quote/double-edwardian">Open Design/Options</Link></p>:<><WorkshopContent page={page} model={model} inputs={inputs} customers={customers} onChange={update}/>{page==='technical'&&<><DoubleEdwardianValleyReview geometry={model.audits.geometry} inputs={inputs} onChange={update}/><DoubleEdwardianPricing detailed inputs={inputs} materials={getMaterials()} customers={customers} onChange={update}/></>}</>}
  <style>{`
  .de-workshop{max-width:1100px;margin:auto;padding:16px;font:14px Inter,system-ui,Arial;color:#111827}
  .de-book .de-front{width:min(100%,194mm);margin:18px auto;break-after:page}
@@ -102,18 +103,20 @@ function WorkshopPage({page}){
  .de-sheet header{border-bottom:1px solid #cbd5e1;padding-bottom:8px}.de-sheet footer{margin-top:18px;border-top:1px solid #cbd5e1;padding-top:6px;font-size:11px}
  @media print{.de-book .de-sheet{width:100%;min-height:0;border:0;margin:0;padding:0;break-after:page}.de-book .de-sheet:last-of-type{break-after:auto}}
  .de-workshop h1{font-size:24px}.de-workshop h2{font-size:17px;margin:18px 0 8px}.de-workshop section{margin-bottom:18px}
+ .de-glass-estimate-print{display:none}
+ @media print{.de-glass-estimate-controls{display:none}.de-glass-estimate-print{display:block}}
  .de-workshop table{border-collapse:collapse;width:100%;font-size:13px}.de-workshop th,.de-workshop td{border:1px solid #cbd5e1;padding:5px 8px;text-align:left}.de-workshop th{background:#f1f5f9}
  @media print{body:has(.de-workshop) .nav-strip,body:has(.de-workshop) .double-edwardian-scope{display:none!important}.de-workshop{max-width:none;padding:0}.de-workshop thead{display:table-header-group}.de-workshop tr,.de-workshop svg{break-inside:avoid}.de-workshop h2{break-after:avoid}}
  `}</style></main></>;
 }
 
-function WorkshopContent({page,model,inputs,customers}){
+function WorkshopContent({page,model,inputs,customers,onChange}){
  const {geometry:g,tiles,memberLengths,internalLaths,lathPlan}=model.audits;
  const tileLine=model.sections.tiles.lines.find(r=>r.key==='double_tiles');
  if(page==='idiot-list')return <>
  <p><strong>Provisional picking list.</strong> Check the quantities before dispatch. Factory-use materials and items excluded in Summary are omitted.</p>
  {(!inputs.valleySurface||!inputs.valleyFinish)&&<p>Valley material choices are incomplete. Check Design/Options before picking waterproofing supplies.</p>}
- {inputs.valleyFinish==='grp'&&<p>GRP supplies are priced and picked separately.</p>}
+ {inputs.valleyFinish==='grp'&&<p>No rubber or adhesives supplied.</p>}
  {doubleEdwardianPickingRows(model).map(([name,rows])=><section key={name}><h2>{name}</h2><Table head={['Item','Order quantity','Unit','Checked']} rows={rows}/></section>)}
  </>;
  if(page==='tiles-laths')return <>
@@ -123,6 +126,8 @@ function WorkshopContent({page,model,inputs,customers}){
  <Table head={['Lath','Distance up slope (mm)','Width (mm)']} rows={r.lathRows.map(l=>[l.index,number(l.yMM),number(l.widthMM)])}/></section>)}
  </>;
  if(page==='technical')return <>
+ <DoubleEdwardianGlassEstimate inputs={inputs} geometry={model.audits.baseGeometry??g} tileSurface={tiles.surface} frameSurface={model.audits.frameSurface} materials={getMaterials()}
+  selection={inputs.fixedGlassEstimateSelection} onChange={selection=>onChange({fixedGlassEstimateSelection:selection})}/>
  <h2>Geometry and quantities</h2>
  <Table head={['Check','Value']} rows={[
  ['Internal width × projection',`${g.widthMM} × ${g.projectionMM} mm`],
@@ -150,7 +155,8 @@ function WorkshopContent({page,model,inputs,customers}){
  const {eaves}=model.audits;
  const mm=value=>Number(value).toFixed(1);
  const product=inputs.tileProductId||'britmetShingle';
- const valleyFinish=inputs.valleyFinish?.toUpperCase();
+ const valleyFinish=inputs.valleyFinish==='epdm'?'EPDM':inputs.valleyFinish==='grp'?'No rubber or adhesives supplied':null;
+ const units=model.audits.fixedGlazingUnits??[];
  const roof={
   customerName:identity.customerName,
   reference:identity.reference,
@@ -163,6 +169,7 @@ function WorkshopContent({page,model,inputs,customers}){
   soffit:`Sides ${mm(eaves.left.manufacturedSoffitMM)}/${mm(eaves.right.manufacturedSoffitMM)}mm · front ${mm(eaves.effectiveReferenceSoffitMM)}mm`,
   gutters:`${inputs.gutterProfile||'square'} · ${inputs.gutterColour||'Black'}`,
   downpipes:'One round downpipe assembly',
+  glazing:units.length?units.map(unit=>`B${unit.bayNumber} · 600 mm · ${unit.glass.label}`).join(", "):undefined,
   boxGutters:['Rear valley',valleyFinish,inputs.valleyOutlets&&`outlets: ${inputs.valleyOutlets}`].filter(Boolean).join(' · '),
  };
  const facets=[
@@ -189,7 +196,7 @@ function WorkshopContent({page,model,inputs,customers}){
   }}
   facets={facets}
  >
-  <DoubleEdwardianPlan separateOutlineStrokes manufacture geometry={g} ringBeamSchedule={model.audits.ring} valleyFinish={inputs.valleyFinish}/>
+  <DoubleEdwardianPlan separateOutlineStrokes manufacture geometry={g} ringBeamSchedule={model.audits.ring} glassOutlines={units.map(unit=>unit.outline)} valleyFinish={inputs.valleyFinish}/>
  </ManufacturePlanPage>
  <DoubleEdwardianBookDrawings audits={model.audits}/>
  {sheet('Valley plate — seating and end profiles',<ValleyPlateSeating geometry={g}/>)}

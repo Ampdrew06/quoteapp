@@ -1,3 +1,4 @@
+import { placeLeanToFixedGlazing } from './leanToFixedGlazingLayout';
 import { roofVentOptions } from '../glazingOptions';
 
 import {
@@ -6,6 +7,10 @@ import {
 } from './ventRafterSpacing';
 
 export function buildLeanToVentLayout(inputs = {}, materials = {}) {
+  return placeLeanToFixedGlazing(buildVentLayout(inputs, materials), inputs, materials);
+}
+
+function buildVentLayout(inputs, materials) {
   const empty = { active: false, openings: [], areaM2: 0, positions: inputs.leanToRafterPositionsMM };
   if ((inputs.roofStyle ?? inputs.roof_style ?? 'leanTo') !== 'leanTo') return empty;
 

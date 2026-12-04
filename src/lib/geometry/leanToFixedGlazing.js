@@ -1,7 +1,24 @@
+import { fixedGlassOptions } from '../fixedGlazingOptions';
 import {resolveLeanToRafterLayout} from './leanToRafterLayout';
 
-export const fixedGlazingDefaults={wallplateMM:50,eavesMM:55,stepMM:50,finish:'Neutral'};
-export const fixedGlazingWidthMM=600;
+export const fixedGlazingDefaults={wallplateMM:50,eavesMM:55,stepMM:50,finish:'Neutral',cappingColour:'Grey'};
+import { fixedGlazingWidthMM } from './leanToFixedGlazingLayout';
+export { fixedGlazingWidthMM };
+
+const legacySpecifications = {
+  Neutral: 'glazing_fixed_ambi_neutral_12',
+  Clear: 'glazing_fixed_ambi_clear_10',
+  'Bronze tint': 'glazing_fixed_ambi_bronze_12',
+  'Blue tint': 'glazing_fixed_ambi_blue_12',
+};
+
+export function fixedGlazingDescription({ bayNumber, widthMM, finish, outerMM, innerMM }) {
+  return `Fixed glazed unit in bay ${bayNumber}: ${widthMM} mm wide, ${finish}, 24 mm stepped double glazing. Estimated pane lengths: outside ${outerMM} mm, inside ${innerMM} mm.`;
+}
+
+export function fixedGlazingCustomerNote({ bayNumber, widthMM, finish, cappingColour }) {
+  return `Fixed unit in bay ${bayNumber}: ${widthMM} mm wide, 24 mm stepped double glazing, ${finish}, ${cappingColour} cappings.`;
+}
 
 export function leanToFixedPaneLengths(slopeMM,{wallplateMM,eavesMM,stepMM}){
  const values=[slopeMM,wallplateMM,eavesMM,stepMM];
@@ -26,15 +43,19 @@ export function buildLeanToFixedGlazing({inputs,materials,geometry,vents}){
   if(right-left<659||vents?.openings?.some(vent=>vent.leftRafterMM<right-0.01&&vent.rightRafterMM>left+0.01))return [];
   return [{id:`${left}:${right}`,left,right,index:index+1}];
  }):[];
- if(!settings?.bay)return {bays};
- const bay=bays.find(item=>item.id===settings.bay);
- if(!bay)return {bays,error:'Select a glazing bay clear of vents on the current rafter layout.'};
+ if(vents?.fixedGlazingError)return {bays,error:vents.fixedGlazingError};
+ if(!settings?.bay&&!settings?.quantity)return {bays,openings:[]};
+ const selected=settings.quantity
+  ? (vents?.fixedGlazingBays??[]).map(({left,right})=>bays.find(bay=>Math.abs(bay.left-left)<0.001&&Math.abs(bay.right-right)<0.001))
+  : [bays.find(item=>item.id===settings.bay)];
+ if(!selected.length||selected.some(bay=>!bay))return {bays,error:'Select a glazing bay clear of vents on the current rafter layout.'};
  const sizing=leanToFixedPaneLengths(geometry?.manufacturedExternalSlopeLengthMM,settings);
  if(!sizing)return {bays,error:'Enter valid end allowances and a pane step smaller than the outside pane length.'};
  if(!settings.finish)return {bays,error:'Select a glass specification.'};
  const widthMM=fixedGlazingWidthMM;
- const opening={...sizing,widthMM,finish:settings.finish,xMM:(bay.left+bay.right-widthMM)/2,
-  planYMM:0,planHeightMM:projection,bayNumber:bay.index};
- const note=`Fixed glazed unit in bay ${bay.index}: ${widthMM} mm wide, ${settings.finish}, 24 mm stepped double glazing. Estimated pane lengths: outside ${sizing.outerMM} mm, inside ${sizing.innerMM} mm.`;
- return {bays,opening,note};
+ const finish=fixedGlassOptions.find(item=>item.key===legacySpecifications[settings.finish])?.label??settings.finish;
+ const cappingColour=settings.cappingColour?.trim()||fixedGlazingDefaults.cappingColour;
+ const openings=selected.map(bay=>({...sizing,widthMM,finish,cappingColour,xMM:(bay.left+bay.right-widthMM)/2,
+  centreMM:(bay.left+bay.right)/2,planYMM:0,planHeightMM:projection,bayNumber:bay.index}));
+ return {bays,openings,opening:openings[0],note:openings.map(fixedGlazingDescription).join(' ')};
 }

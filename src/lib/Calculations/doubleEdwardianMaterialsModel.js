@@ -1,7 +1,7 @@
 import {buildDoubleEdwardianValleyOrder,valleyOutletCount} from './doubleEdwardianValleyOrder';
 import {buildSummaryAddedItemLines} from './summaryAddedItems';
 import {buildDoubleEdwardianGeometry} from '../geometry/doubleEdwardianGeometry';
-import {doubleEdwardianSurface,developedDoubleEdwardianFacets,internalDoubleEdwardianLaths} from '../geometry/doubleEdwardianSurfaces';
+import {doubleEdwardianSurface,developedDoubleEdwardianFacets,internalDoubleEdwardianLaths,splitDoubleEdwardianLath} from '../geometry/doubleEdwardianSurfaces';
 import {solveFacetEavesGeometry} from '../geometry/facetEavesGeometry';
 import {alignChamferedLathEaves} from '../geometry/alignChamferedLathEaves';
 import {buildRingBeam} from '../Manufacturing/ringBeamBuilder';
@@ -9,7 +9,9 @@ import {applyRectangularRingBeamJoints} from '../Manufacturing/rectangularRingBe
 import {buildRingBeamManufactureSchedule} from '../Manufacturing/ringBeamManufactureSchedule';
 import {buildCentralBossTrussAudit} from '../geometry/centralBossTrussAudit';
 import {buildEdwardianPlasticsGutteringAudit} from './edwardianPlasticsGutteringAudit';
-import {calculateRoofTiling} from './facetTilingCalc';
+import {resolveDoubleEdwardianGlazing} from '../Manufacturing/doubleEdwardianGlazingOption';
+import {priceFixedGlazingMaterials} from './leanToFixedGlazingPricing';
+import {calculateRoofTiling,calculateOpeningTileDeduction,openingSegmentsAtY} from './facetTilingCalc';
 import {orderSteelHipRidgeRuns} from './steelHipRidgeOrder';
 import {buildHipRidgeLathIntegrationAudit} from './hipRidgeLathIntegrationAudit';
 import {planPlasticsStock} from './plasticsIntegrationAudit';
@@ -23,7 +25,8 @@ const rate=v=>v==null||v===''||!Number.isFinite(Number(v))||Number(v)<0?null:Num
 const first=(...values)=>values.map(rate).find(v=>v!=null)??null;
 const round=n=>Number(n.toFixed(2));
 export function buildDoubleEdwardianMaterialsModel({inputs={},materials:m={}}={}){
- const g=buildDoubleEdwardianGeometry(inputs),fail=error=>({valid:false,errors:[error],sections:{},pricingReady:false,missingPrices:[],supplyReviews:[]});
+ let g=buildDoubleEdwardianGeometry(inputs);
+ const fail=error=>({valid:false,errors:[error],sections:{},pricingReady:false,missingPrices:[],supplyReviews:[]});
  if(!g.valid)return fail(g.error);
  const product=inputs.tileProductId||'britmetShingle';
  const prefix={britmetShingle:'britmet',metrotileShingle:'metrotile',liteSlate:'liteslate',tapcoSlate:'tapco'}[product];
@@ -37,6 +40,13 @@ export function buildDoubleEdwardianMaterialsModel({inputs={},materials:m={}}={}
  const base=eaves.referenceBaseWidthMM,raw=eaves.referenceGeometry.raw,cos=Math.cos(g.pitchDeg*Math.PI/180);
  const sideBase=side=>g.adjustedRidge?eaves[side].manufacturedHorizontalFootRunMM:base;
  const leftBase=sideBase('left'),rightBase=sideBase('right'),externalWidth=g.widthMM+leftBase+rightBase;
+ const ceiling=doubleEdwardianSurface(g,{flatWidthMM:Math.min(595,Math.min(g.widthMM,g.projectionMM)-1)}),frameSurface=doubleEdwardianSurface(g,{extensionMM:g.frameMM}),tileSurface=doubleEdwardianSurface(g,{extensionMM:base+50,leftExtensionMM:leftBase+50,rightExtensionMM:rightBase+50});
+ const baseGeometry=g;
+ const glazing=resolveDoubleEdwardianGlazing({inputs,geometry:g,tileSurface,frameSurface,ceiling});
+ if(glazing?.geometry)g=glazing.geometry;
+ const units=glazing?.units??[];
+ const fixed=units[0]??null;
+ const sumGlazing=measure=>units.reduce((total,unit)=>total+measure(unit),0);
  const sideRaw=side=>g.adjustedRidge&&['left','right'].includes(side)?eaves[side].geometry.raw:raw;
  // Side runs use the full projection to the house wall and seat the valley plate.
  const definitions=['left','front','right'].map(side=>{
@@ -51,8 +61,29 @@ export function buildDoubleEdwardianMaterialsModel({inputs={},materials:m={}}={}
  // Its geometry-only ring lookup is supplied matching centres (including rear hip seats).
  const plasticGeometry={...g,frameMM:g.frameMM,frontPitchDeg:g.pitchDeg,externalLeftMM:leftBase,externalRightMM:rightBase,externalFrontMM:base,externalWidthMM:externalWidth,externalProjectionMM:g.projectionMM+base,eaves,layout:{centresMM:[24],trussCount:0},frontRafters:g.layout.groups.find(f=>f.id==='front').centresMM.map(centreMM=>({centreMM,role:'rafter'})),sideJacks:g.layout.groups.filter(f=>['left','right'].includes(f.id)).flatMap(f=>f.centresMM.map(positionMM=>({side:f.id,positionMM})))};
  const plastics=buildEdwardianPlasticsGutteringAudit({geometry:plasticGeometry,materials:m,plasticsColour:inputs.plasticsColour||'white',gutterProfile:inputs.gutterProfile||'square'});if(!plastics.valid)return fail(plastics.errors.join(' '));
- const ceiling=doubleEdwardianSurface(g,{flatWidthMM:Math.min(595,Math.min(g.widthMM,g.projectionMM)-1)}),frameSurface=doubleEdwardianSurface(g,{extensionMM:g.frameMM}),tileSurface=doubleEdwardianSurface(g,{extensionMM:base+50,leftExtensionMM:leftBase+50,rightExtensionMM:rightBase+50});
  const facets=developedDoubleEdwardianFacets(g,tileSurface).map(f=>({...f,omitLowestCourse:f.id==='rear',...(!steel&&f.topEdgeType==='ridge'?{topEdgeType:'gableRidgeWithoutExtraCourse'}:{})})),result=calculateRoofTiling({facets,product});if(result.errors.length)return fail(result.errors.join(' '));
+ // On the rear facet, the valley already replaces the first tile course.
+ const coveredArea=unit=>{
+  const facet=result.facets.find(f=>f.facet.id===unit.facetId);
+  const start=facet.courses[0]?.startYMM??0;
+  const points=unit.estimate.points;
+  const levels=[...new Set([start,...points.map(point=>point.yMM).filter(y=>y>start)])].sort((a,b)=>a-b);
+  return levels.slice(1).reduce((area,y,i)=>{
+   const low=levels[i];
+   const span=openingSegmentsAtY({outline:points},(low+y)/2)[0];
+   return area+(span?.widthMM??0)*(y-low)/1e6;
+  },0);
+ };
+ const tiledGlassArea=sumGlazing(coveredArea);
+ const tileDeduction=sumGlazing(unit=>calculateOpeningTileDeduction({
+  openings:[{areaM2:coveredArea(unit)}],product,pitchDeg:g.facetPitches[unit.facetId],
+ }));
+ const tileQty=Math.max(0,result.tileQuantityOrdered+Math.ceil(Math.max(0,result.tileQuantityRaw-tileDeduction))-result.tileQuantityRounded);
+ const externalLathRuns=result.facets.flatMap(f=>f.lathRows.flatMap((row,i)=>{
+  const openings=units.filter(unit=>unit.facetId===f.facet.id).map(unit=>unit.estimate.points);
+  const lengths=openings.length?splitDoubleEdwardianLath(f.facet.outline,openings,row.yMM,row.widthMM):[row.widthMM];
+  return lengths.map((length,j)=>({edgeId:f.facet.id+'-'+i+'-'+j,runM:length/1000,widthMM:50}));
+ }));
  const hipPlanFactor=(widthRun,projectionRun)=>Math.hypot(widthRun,projectionRun)/projectionRun;
  const edgeRuns=g.hips.map(([a,b],i)=>{
   const widthRun=Math.abs(a.x-b.x),projectionRun=Math.abs(a.y-b.y),run=Math.hypot(widthRun,projectionRun);
@@ -99,14 +130,14 @@ export function buildDoubleEdwardianMaterialsModel({inputs={},materials:m={}}={}
  timber('double_base_ply','9mm ringbeam bases and upstands',totals.ply9BaseAreaM2+totals.ply9UpstandAreaM2,m.ply9mm,'m²');
  timber('double_plate_ply9','9mm valley plate face and rear packers',g.externalWidthMM*220/1e6+Math.ceil(g.externalWidthMM/800)*75*220/1e6,m.ply9mm,'m²');
  timber('double_plate_ply18','18mm valley plate web infill',g.externalWidthMM*143/1e6,m.ply18mm,'m²');
- const runs=result.facets.flatMap(f=>f.lathRows.map((r,i)=>({edgeId:f.facet.id+'-'+i,runM:r.widthMM/1000,widthMM:50}))),internal=internalDoubleEdwardianLaths(g,ceiling);
+ const runs=[...externalLathRuns],internal=internalDoubleEdwardianLaths(g,ceiling,units);
  internal.forEach(r=>runs.push({edgeId:r.id,runM:r.lengthMM/1000,widthMM:50}));
  support.rows.forEach(r=>{if(r.lathQty)for(let i=0;i<2;i++)runs.push({edgeId:r.edgeId+'-'+i,runM:r.edgeLengthM,widthMM:50});});
  ringFacets.forEach(f=>{runs.push({edgeId:f.id+'-outer',runM:f.ringBeam.layerProfiles.outerLath25x50.externalEdgeLengthMM/1000,widthMM:50});f.ringBeam.bayWidthsMM.forEach((length,i)=>runs.push({edgeId:f.id+'-finish-'+i,runM:length/1000,widthMM:50}));});
  const stock=Number(m.lath_stock_length_m??4.8);if(!(stock>0))return fail('Lath stock length must be positive.');const lathPlan=planPlasticsStock(runs,stock),lathM=runs.reduce((n,r)=>n+r.runM,0);
  add('timber','double_laths','25×50 laths — pooled internal, external, ringbeam and supports',lathPlan.qty,'Lengths',rate(m.lath25x50?.price_per_m)==null?null:stock*Number(m.lath25x50.price_per_m),rate(m.chamferLath?.weight_kg_per_m)==null?null:lathM*Number(m.chamferLath.weight_kg_per_m),{used_m:lathM,supplyToSite:false});
  const tileKg=steel?first(m[`tile_${prefix}_weight_kg`],m[product]?.weight_kg_per_tile):first(m[`${prefix}_tile_weight_kg_each`],m[`${prefix}_tile_weight_kg`],m[product]?.weight_kg_per_tile),density=steel?Number(m[`tile_${prefix}_tiles_per_m2`]??3.2):getSlatePitchRule(product,g.pitchDeg).slatesPerM2;
- add('tiles','double_tiles','Main tiles — roof-wide allowance once',result.tileQuantityOrdered,'Tiles',first(m[steel?`tile_${prefix}_price_each`:`${prefix}_tile_price_each`],m[product]?.price_each),tileKg==null?null:(tileSurface.areaM2-result.facets.reduce((sum,f)=>sum+(f.untiledAreaM2??0),0))*density*tileKg);
+ add('tiles','double_tiles','Main tiles — roof-wide allowance once',tileQty,'Tiles',first(m[steel?`tile_${prefix}_price_each`:`${prefix}_tile_price_each`],m[product]?.price_each),tileKg==null?null:(Math.max(0,tileSurface.areaM2-result.facets.reduce((sum,f)=>sum+(f.untiledAreaM2??0),0)-tiledGlassArea))*density*tileKg);
  const edgeQty=edges.reduce((n,e)=>n+(e.tileQty??0),0),ridgeKg=steel?getFixedProductWeightKg('hip_ridge'):first(m[`${prefix}_ridge_tile_weight_kg`],m[`ridge_tile_${prefix}_weight_kg`]);
  add('tiles','double_edge_tiles','Hip and ridge tiles — four hips and ridge',edges.some(e=>e.tileQty==null)?null:edgeQty,'Tiles',m[`${prefix}_ridge_tile_price_each`],ridgeKg==null?null:edgeQty*ridgeKg);
  const junctionQty=g.ridgeLengthMM>0?2:1;
@@ -136,29 +167,50 @@ export function buildDoubleEdwardianMaterialsModel({inputs={},materials:m={}}={}
  plastics.gutterLines.forEach(r=>{const kg=r.key==='g_len'?rate(m[`gutter_${inputs.gutterProfile||'square'}_weight_kg_per_m`]):first(...(gutterKgKeys[r.key]||[]).map(k=>m[k]));const qty=r.key.startsWith('dp_')||r.key==='g_outlet'?r.qty*outlets:r.qty;add('gutters','double_'+r.key,r.label,qty,r.unit,r.qty?rate(r.cost)==null?null:r.cost/r.qty:0,kg==null?null:kg*(r.key==='g_len'?plastics.guttering.totalRunM:qty));});
  const frameExtension=r=>r.rearSupport?0:(r.kind==='Hip'?g.frameMM*hipPlanFactor(r.hipWidthRunMM,r.hipProjectionRunMM):g.frameMM)/Math.cos(r.pitchDeg*Math.PI/180);
  const cradleM=memberLengths.reduce((n,r)=>n+2*Math.max(0,r.internalSlopeMM+frameExtension(r)-(paired.has(r.id)?297.5/cos:0))/1000,0),footprint=memberLengths.reduce((n,r)=>n+(r.internalSlopeMM+frameExtension(r))*45/1e6,0);
- const pir50Area=cradleM*0.14+totals.pir50AreaM2,pir100Area=Math.max(0,frameSurface.areaM2-footprint);
+ const pir50Area=Math.max(0,cradleM*0.14+totals.pir50AreaM2-sumGlazing(unit=>unit.support.supportLengthMM)*0.14/1000);
+ const pir100Area=Math.max(0,frameSurface.areaM2-footprint-sumGlazing(unit=>unit.frame.areaM2));
  for(const [key,area,label] of [['pir50',pir50Area,'50mm PIR — cradles and ringbeam faces'],['pir100',pir100Area,'100mm PIR — outside-frame area less timber']]){const cfg=m[key]||{},sheet=Number(cfg.sheet_w_m??1.2)*Number(cfg.sheet_h_m??2.4),waste=Number(key==='pir100'?m.slab100_wastage_pct??m.slab100?.wastage_pct??m.pir50?.waste_pct??5:cfg.waste_pct??5);if(!(sheet>0)||!Number.isFinite(waste)||waste<0)return fail('Invalid PIR sheet dimensions or waste.');const qty=Math.ceil(area*(1+waste/100)/sheet),kg=key==='pir100'?first(m.pir100_weight_kg_per_m2,cfg.weight_kg_per_m2,Number(m.pir100_weight_kg_per_pack??m.slab100?.weight_kg_per_pack)/Number(m.pir100_pack_coverage_m2??m.slab100?.pack_coverage_m2)):rate(cfg.weight_kg_per_m2);add('misc','double_'+key,label,qty,'Sheets',cfg.price_per_sheet,kg==null?null:area*kg,{used_m2:area});}
  const overlap=Number(m.superquilt_overlap_mm??50),rollWidth=Number(m.superquilt_roll_width_mm??1200),waste=Number(m.superquilt_wastage_pct??6);if(!(rollWidth>overlap&&overlap>=0&&waste>=0))return fail('Invalid quilt overlap or waste.');
- const nominal=ceiling.areaM2/(1-overlap/rollWidth)*(1+waste/100),price12=first(m.superquilt_12m_price_each,(m.superquilt_options||[]).find(o=>Number(o.coverage_m2)===12)?.price_per_roll),price15=first(m.superquilt_15m_price_each,(m.superquilt_options||[]).find(o=>Number(o.coverage_m2)===15)?.price_per_roll),mix=chooseSuperQuiltMix({requiredNominalM2:nominal,price12:price12??0,price15:price15??0}),weights=coveringWeightRates(m),quiltWeights=apportionInstalledWeight(ceiling.areaM2,weights.superQuiltKgPerM2,[mix.rolls12*12,mix.rolls15*15]);
+ const quiltArea=Math.max(0,ceiling.areaM2-sumGlazing(unit=>unit.internal.areaM2));
+ const nominal=quiltArea/(1-overlap/rollWidth)*(1+waste/100),price12=first(m.superquilt_12m_price_each,(m.superquilt_options||[]).find(o=>Number(o.coverage_m2)===12)?.price_per_roll),price15=first(m.superquilt_15m_price_each,(m.superquilt_options||[]).find(o=>Number(o.coverage_m2)===15)?.price_per_roll),mix=chooseSuperQuiltMix({requiredNominalM2:nominal,price12:price12??0,price15:price15??0}),weights=coveringWeightRates(m),quiltWeights=apportionInstalledWeight(quiltArea,weights.superQuiltKgPerM2,[mix.rolls12*12,mix.rolls15*15]);
  [12,15].forEach((size,i)=>add('misc','double_quilt_'+size,`SuperQuilt — ${size}m² rolls`,i?mix.rolls15:mix.rolls12,'Rolls',i?price15:price12,quiltWeights[i]));
  add('misc','double_membrane','Breather membrane — 50m² rolls',Math.ceil(tileSurface.areaM2/50),'Rolls',first(m.breather_roll_price_each,m.breatherMembrane?.price_per_roll),tileSurface.areaM2*weights.membraneKgPerM2);
  const box=(qty,size,price)=>Number.isInteger(Number(size))&&Number(size)>0?{qty:Math.ceil(qty/Number(size)),price}:null;
  const fix=(key,label,units,size,price)=>{const b=box(units,size,price);if(!b)reviews.push('Invalid pack size for '+label);else add('misc',key,label,b.qty,'Boxes',price,null,{requiredUnits:units});};
- const tileUnits=result.tileQuantityOrdered*Number(m.tileFixings?.[`per_tile_${prefix}`]??(steel?3:2))+edgeQty*4+8+junctionQty*6;
+ const tileUnits=tileQty*Number(m.tileFixings?.[`per_tile_${prefix}`]??(steel?3:2))+edgeQty*4+8+junctionQty*6;
  fix('double_tile_screws','Tile, hip/ridge, cap and junction screws',tileUnits,m.tileFixings?.units_per_box??200,first(m.screws_1x8_price_per_box,m.tileFixings?.price_per_box));
  fix('double_eaves_screws','5×80 member foot screws',g.layout.members.length*2,m.rafterEavesScrews?.units_per_box??200,first(m.screws_3x10_price_per_box,m.rafterEavesScrews?.price_per_box));
- const externalFixings=result.facets.reduce((n,f)=>n+f.lathRows.reduce((s,r)=>s+(r.widthMM>0?Math.ceil(r.widthMM/665)+1:0),0),0)+support.rows.reduce((n,r)=>n+r.lathQty*(Math.ceil(r.edgeLengthM*2)+1),0),internalFixings=internal.reduce((n,r)=>n+Math.ceil(r.lengthMM/665)+1,0);
+ const externalFixings=externalLathRuns.reduce((n,r)=>n+(r.runM>0?Math.ceil(r.runM/0.665)+1:0),0)+support.rows.reduce((n,r)=>n+r.lathQty*(Math.ceil(r.edgeLengthM*2)+1),0),internalFixings=internal.reduce((n,r)=>n+Math.ceil(r.lengthMM/665)+1,0);
  fix('double_external_lath_screws','External lath screws — 250 per box',externalFixings,250,first(m.screws_2x8_price_per_box,m.lathFixings?.price_per_box));fix('double_internal_lath_screws','Internal lath screws — 250 per box',internalFixings,250,first(m.screws_2x8_price_per_box,m.lathFixings?.price_per_box));
  add('misc','double_concrete','150mm concrete screws — eight-screw allowance',8,'Screws',rate(m.concrete_screws_price_per_box)==null?null:Number(m.concrete_screws_price_per_box)/Number(m.concrete_screws_units_per_box??100),null);
  add('misc','double_foam','Expanding foam',2,'Cans',first(m.expanding_foam_can_price_each,m.expandingFoam?.price_each),null);add('misc','double_alu_tape','Aluminium tape',1,'Roll',first(m.aluminium_tape_roll_price_each,m.aluRollTape?.price_each),null);add('misc','double_glue','D4 glue — factory allowance',1,'Tub',m.d4_glue_price_per_tub,null,{supplyToSite:false});
  for(const [key,label,qty,priceKey,sizeKey] of [['double_factory_screws','Factory screws consumed',sparPairs*14+jacks*10+junctionQty*6,'screws_1_5x10_price_per_box','screws_1_5x10_units_per_box'],['double_rivets','Spar-hook rivets consumed',sparPairs*4,'spar_hook_rivets_price_per_box','spar_hook_rivets_units_per_box']])add('misc',key,label,qty,'Consumed',rate(m[priceKey])==null||!(Number(m[sizeKey])>0)?null:Number(m[priceKey])/Number(m[sizeKey]),null,{supplyToSite:false});
  const staples=buildFactoryStapleAllowance({trussCount:count,ringBeamLengthM:openEavesM,materials:m});if(!staples.valid)return fail(staples.errors.join(' '));add('misc','double_staples',staples.label,staples.qty,staples.unit,staples.cost==null?null:staples.qty?staples.cost/staples.qty:0,staples.installedWeightKg,{supplyToSite:false});
+ const glassAreas=new Map();
+ for(const unit of units){
+  const area=(glassAreas.get(unit.glass.key)?.area??0)+unit.estimate.areaM2;
+  glassAreas.set(unit.glass.key,{glass:unit.glass,area});
+ }
+ const capCuts=units.flatMap(unit=>[unit.estimate.leftCapMM,unit.estimate.rightCapMM]);
+ const fixedPricing=fixed?priceFixedGlazingMaterials({
+  materials:m,fasciaFinish:inputs.plasticsColour,glassAreas:[...glassAreas.values()],area:sumGlazing(unit=>unit.estimate.areaM2),count:units.length,
+  sideRun:capCuts.reduce((total,cut)=>total+cut,0),
+  plasterRun:sumGlazing(unit=>unit.internal.leftCapMM+unit.internal.rightCapMM+1200),
+  capCuts,lathCuts:capCuts,
+  extraRows:[
+   {key:'double_glass_ply',label:'18 mm ply support strips (m²)',quantity:sumGlazing(unit=>unit.support.plyAreaM2),unitCost:rate(m.ply18mm?.price_per_m2)==null?null:Number(m.ply18mm.price_per_m2)*(1+Number(m.ply18mm.waste_percent??m.ply18mm.waste_pct??m.global_waste_percent??10)/100)},
+   {key:'double_glass_pir',label:'50 mm PIR stock to trim (m²)',quantity:sumGlazing(unit=>unit.support.pirAreaM2),
+    unitCost:m.pir50?.price_per_sheet==null||m.pir50.price_per_sheet===''?null:Number(m.pir50.price_per_sheet)/(Number(m.pir50.sheet_w_m??1.2)*Number(m.pir50.sheet_h_m??2.4))},
+  ],
+ }):glazing?.error?{error:glazing.error}:undefined;
+ if(fixedPricing?.error)reviews.push(fixedPricing.error);
+ if(fixed&&Number(inputs.manualFixedGlazingNet)>0)reviews.push('Clear the manual fixed glazing charge in Summary before quoting the applied unit.');
  if(g.layout.warnings.length)reviews.push(...g.layout.warnings);
  if(g.ridgeLengthMM===0)reviews.push('Square point-apex roof: confirm crossing truss assembly and apex cover before issuing a price.');
  for(const row of buildSummaryAddedItemLines(inputs.summaryAddedItems||[],m))sections[row.section].lines.push({...row,excluded:row.extraExcluded,weight_unconfigured:false});
  const pricingState=inputs.summaryPricingState||{};
  for(const section of Object.values(sections)){section.lines=section.lines.map(r=>{const delta=r.isAddedItem?0:Number(pricingState.adjustments?.[r.key]??0),qty=Math.max(0,r.qty+(Number.isFinite(delta)?delta:0));return {...r,qty,order_qty:qty,line:round(qty*r.unit),excluded:r.isAddedItem?Boolean(r.extraExcluded):Boolean(pricingState.exclusions?.[r.key]),price_unconfigured:qty>0&&r.price_unconfigured};});const cost=round(section.lines.reduce((n,r)=>n+(r.excluded?0:r.line),0));section.totals={cost,chargeableCost:cost,weight:round(section.lines.reduce((n,r)=>n+r.weight_kg,0))};}
- const all=Object.values(sections).flatMap(s=>s.lines),materialsCost=round(Object.values(sections).reduce((n,s)=>n+s.totals.cost,0)),materialsWeightKg=round(Object.values(sections).reduce((n,s)=>n+s.totals.weight,0)),plasterboardWeightKg=round(ceiling.areaM2*8.5),missingPrices=all.filter(r=>!r.excluded&&r.qty>0&&r.price_unconfigured),missingWeights=all.filter(r=>r.qty>0&&r.weight_unconfigured);
- return {valid:true,errors:[],sections,audits:{geometry:g,valley,eaves,ring,truss,plastics,tiles:{result,edges,surface:tileSurface},ceiling,frameSurface,memberLengths,internalLaths:internal,lathPlan},materialsCost,materialsBaseCost:materialsCost,materialsCostForPricing:materialsCost,plasterboard:{sheets:Math.ceil(ceiling.areaM2/2.88),installedAreaM2:ceiling.areaM2},materialsWeightKg,plasterboardWeightKg,installedWeightKg:round(materialsWeightKg+plasterboardWeightKg),missingPrices,missingWeights,weightComplete:missingWeights.length===0,supplyReviews:reviews,pricingReady:missingPrices.length===0&&reviews.length===0,pricingSections:Object.fromEntries(Object.entries(sections).map(([k,s])=>[k,s.totals.cost])),notes:['Provisional estimate: the rear valley includes OSB when the adjoining surface is selected, and rubber and adhesives when EPDM is selected. The rear tile estimate omits the lowest course only. The valley starter and 6mm ventilation strip cover one full rear run. Lath and hip set-out remain provisional. GRP materials and rear hip weathering are excluded.','Open-eaves materials use the shared manufacturing ply-base projection, including its 5mm ply allowance beyond the frame/soffit outline shown on the preview. Rear projection is not extended.',
+ const all=Object.values(sections).flatMap(s=>s.lines),materialsCost=round(Object.values(sections).reduce((n,s)=>n+s.totals.cost,0)),materialsWeightKg=round(Object.values(sections).reduce((n,s)=>n+s.totals.weight,0)),plasterboardWeightKg=round(quiltArea*8.5),missingPrices=all.filter(r=>!r.excluded&&r.qty>0&&r.price_unconfigured),missingWeights=all.filter(r=>r.qty>0&&r.weight_unconfigured);
+ return {valid:true,errors:[],sections,fixedPricing,audits:{geometry:g,baseGeometry,fixedGlazing:fixed,fixedGlazingUnits:units,valley,eaves,ring,truss,plastics,tiles:{result,edges,surface:tileSurface,tileQty,tileDeduction},ceiling,quiltArea,frameSurface,memberLengths,internalLaths:internal,lathPlan},materialsCost,materialsBaseCost:materialsCost,materialsCostForPricing:materialsCost,plasterboard:{sheets:Math.ceil(quiltArea/2.88),installedAreaM2:quiltArea},materialsWeightKg,plasterboardWeightKg,installedWeightKg:round(materialsWeightKg+plasterboardWeightKg),missingPrices,missingWeights,weightComplete:!fixed&&missingWeights.length===0,supplyReviews:reviews,pricingReady:missingPrices.length===0&&reviews.length===0,pricingSections:Object.fromEntries(Object.entries(sections).map(([k,s])=>[k,s.totals.cost])),notes:['Provisional estimate: the rear valley includes OSB when the adjoining surface is selected, and rubber and adhesives when EPDM is selected. The rear tile estimate omits the lowest course only. The valley starter and 6mm ventilation strip cover one full rear run. Lath and hip set-out remain provisional. GRP materials and rear hip weathering are excluded.','Open-eaves materials use the shared manufacturing ply-base projection, including its 5mm ply allowance beyond the frame/soffit outline shown on the preview. Rear projection is not extended.',
  'No physical ridge timber, rear fascia/soffit/gutter or sloping house-wall watercourse is included. The valley plate is counted once.','Joist quantities use full resolved plan-to-slope member envelopes pending cutting integration; factory connection deductions are not yet applied.','PIR uses outside-frame surface excluding soffits. Quilt and plasterboard use the finished four-slope ceiling and clipped 595mm flat.','Lath screw counts and cradle areas remain explicit estimating allowances pending manufacture reconciliation. Ordered surplus affects cost, not installed weight.']};
 }

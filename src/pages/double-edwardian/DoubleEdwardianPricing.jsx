@@ -1,3 +1,4 @@
+import {isAdminUser} from '../../lib/userRole';
 import React from 'react';
 import {Link} from 'react-router-dom';
 import {buildDoubleEdwardianQuotation} from '../../lib/Calculations/doubleEdwardianQuotation';
@@ -7,11 +8,12 @@ export default function DoubleEdwardianPricing({inputs,materials,customers,onCha
  const customer=customers.find(c=>c.id===inputs.selectedCustomerId)||null;
  const q=buildDoubleEdwardianQuotation({inputs,materials,customer,labourConfig:getLabourPricingConfig(),deliveryConfig:getDeliveryPricingConfig(),markupConfig:getMarkupPricingConfig()});
  const model=q.model;
- if(!detailed)return <section style={{border:'1px solid #e5e7eb',borderRadius:12,padding:12,marginTop:16}}>
+ const admin=isAdminUser();
+ if(!detailed||!admin)return <section style={{border:'1px solid #e5e7eb',borderRadius:12,padding:12,marginTop:16}}>
  <h2 style={{fontSize:18,marginTop:0}}>Your price</h2>
  {q.ready?<p style={{lineHeight:1.55,marginBottom:0}}>Subtotal: <strong>{money(q.pricing.net)}</strong><br/>VAT: {money(q.pricing.vat)}<br/>Total (gross): <strong>{money(q.pricing.gross)}</strong></p>:<p role="status">
- {!q.valid?q.errors?.join(' '):!q.customerReady?'Select an available customer.':!q.distanceReady?'Click Quote to calculate delivery for the current postcode.':model.missingPrices.length?'Some material prices are missing.':'This quotation needs a supply review.'}{' '}
- <Link to="/quote/double-edwardian/technical">See Technical details</Link></p>}
+ {q.quoteBlockReason||(!admin&&(!q.valid||q.distanceReady)?'This price needs a review. Contact the Timberlite office.':!q.valid?q.errors?.join(' '):!q.customerReady?'Select an available customer.':!q.distanceReady?'Click Quote to calculate delivery for the current postcode.':model.missingPrices.length?'Some material prices are missing.':'This quotation needs a supply review.')}{' '}
+ {admin&&<Link to="/quote/double-edwardian/technical">See Technical details</Link>}</p>}
  </section>;
  const adjustment=(key,delta)=>{
   const row=Object.values(model.sections||{}).flatMap(s=>s.lines).find(r=>r.key===key);

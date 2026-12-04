@@ -5,7 +5,7 @@ import {buildRoofPlaneCoveringGeometry} from '../../lib/Calculations/roofPlaneCo
 // Approximate screen colours: product swatches can replace these without altering geometry.
 const colours={'Titanium':'#696d72','Raven':'#383b40','Charcoal':'#45484a','Bramble Brown':'#62504b','Rustic Brown':'#785749','Rustic Terracotta':'#a26550','Rustic Red':'#994e42','Tartan Green':'#465d4c','Burnt Umber':'#705448','Antique Red':'#93594c','Iron Bark':'#66534d','Coal Black':'#303236','Scarlet':'#a44b42','Blister Brown':'#74574b','Forest Green':'#3d5949','Slate':'#646974','Ash':'#8a8d8d','Oak':'#796e60','Amethyst':'#696171','Sunset':'#9b6c58','Sunshine':'#ae9368','Pewter Grey':'#7b8085','Stone Black':'#3c4147','Red Rock':'#9d6555','Olive Green':'#69715a','Plum':'#6f5863','Brick Red':'#9d5b4e','Chestnut Brown':'#775a48','Mist Grey':'#92989a'};
 const pt=(xMM,yMM)=>({xMM,yMM});
-export function buildIllustrationSurface({family,geometry:g={},inputs:i={}}){
+export function buildIllustrationSurface({family,geometry:g={},inputs:i={},tileSurface}){
  const w=Number(g.widthMM??i.internalWidthMM??i.widthMM),p=Number(g.projectionMM??i.internalProjectionMM??i.projMM);
  if(!(w>0&&p>0))return {valid:false,facets:[]};
  let outline,facets,offsets;
@@ -26,7 +26,10 @@ export function buildIllustrationSurface({family,geometry:g={},inputs:i={}}){
    family==='edwardian'?[side('left',0,pitch),side('front',1,g.frontPitchDeg),side('right',2,pitch)]:
    hip?[...(g.hasLeftHip?[side('left',0,g.leftSidePitchDeg)]:[]),side('front',1,g.frontPitchDeg),...(g.hasRightHip?[side('right',2,g.rightSidePitchDeg)]:[])]:
    [side('front',1,pitch)];
-  offsets=family==='double-edwardian'?[g.extensionMM,g.extensionMM,g.extensionMM,0]:
+  const tilePoints=tileSurface?.facets.flatMap(facet=>facet.points);
+  offsets=family==='double-edwardian'?
+   tilePoints?.length?[-Math.min(...tilePoints.map(p=>p.x)),Math.max(...tilePoints.map(p=>p.y))-p,Math.max(...tilePoints.map(p=>p.x))-w,0]:
+   [g.extensionMM,g.extensionMM,g.extensionMM,0]:
    family==='edwardian'?[g.externalLeftMM,g.externalFrontMM,g.externalRightMM,0]:
    family==='gable'?[g.feet?.[0]?.hfcMM,g.externalProjectionMM-p,g.feet?.[1]?.hfcMM,0]:
    hip?[g.leftFacet?.ringBeam?.baseWidthMM??0,g.frontFacet?.ringBeam?.baseWidthMM??0,g.rightFacet?.ringBeam?.baseWidthMM??0,0]:[0,0,0,0];
@@ -43,8 +46,8 @@ export function buildIllustrationSurface({family,geometry:g={},inputs:i={}}){
 }
 const project=p=>({x:.86*p.x-.65*p.y,y:.28*p.x+.4*p.y-p.z});
 const shade=(hex,factor)=>'#'+hex.slice(1).match(/../g).map(v=>Math.max(0,Math.min(255,Math.round(parseInt(v,16)*factor))).toString(16).padStart(2,'0')).join('');
-export default function RoofIsometric({family,geometry,inputs,roofVentLayout,fixedGlazingOpening}){
- const surface=buildIllustrationSurface({family,geometry,inputs});
+export default function RoofIsometric({family,geometry,inputs,tileSurface,roofVentLayout,fixedGlazingOpening,fixedGlazingOpenings=fixedGlazingOpening?[fixedGlazingOpening]:[]}){
+ const surface=buildIllustrationSurface({family,geometry,inputs,tileSurface});
  if(!surface.valid)return null;
  const colour=inputs.tileColour??inputs.tileColor??inputs.tile_color;
  const fill=tilePreviewColour(inputs,colours[colour]??'#676b70');
@@ -96,13 +99,18 @@ export default function RoofIsometric({family,geometry,inputs,roofVentLayout,fix
        <polygon points={poly(insetVent(corners))} fill="#9dbed4"/>
       </g>;
      })}
-     {f.id==='front'&&fixedGlazingOpening&&(()=>{
+     {fixedGlazingOpenings.filter(unit=>(unit.facetId??'front')===f.id).map(fixedGlazingOpening=>{
+      if(fixedGlazingOpening.outline){
+       return <polygon key={fixedGlazingOpening.bayNumber} aria-label="Fixed glazed bay"
+        points={poly(fixedGlazingOpening.outline.map(({x,y})=>f.toWorld(pt(x,y))))}
+        fill="#9dbed4" stroke="#263746" strokeWidth="1.3"/>;
+      }
       const {xMM:left,widthMM,planHeightMM}=fixedGlazingOpening;
       const right=left+widthMM;
-      return <polygon aria-label="Fixed glazed bay"
+      return <polygon key={fixedGlazingOpening.bayNumber} aria-label="Fixed glazed bay"
        points={poly([f.local(left,0),f.local(right,0),f.local(right,planHeightMM),f.local(left,planHeightMM)])}
        fill="#9dbed4" stroke="#263746" strokeWidth="1.3"/>;
-     })()}
+     })}
      {vents.map(vent=>{
       const left=vent.xMM,right=left+vent.widthMM,top=projection-vent.planYMM,bottom=top-vent.planHeightMM;
       const inset=14;

@@ -77,3 +77,13 @@
     margin-bottom:3mm;
   }
 }
+@media print {
+  .rd-screen .mof-fixed-glazing .mof-header img {height:19mm}
+  .rd-screen .mof-fixed-glazing .mof-company {margin:2mm 0 3mm}
+  .rd-screen .mof-fixed-glazing h2 {margin-bottom:2mm}
+  .rd-screen .mof-fixed-glazing .mof-address .mof-print-field {min-height:23mm}
+  .rd-screen .mof-fixed-glazing th,
+  .rd-screen .mof-fixed-glazing td {padding-top:.7mm;padding-bottom:.7mm}
+  .rd-screen .mof-fixed-glazing .mof-notes-body {min-height:0}
+  .rd-screen .mof-fixed-glazing .mof-signatures {padding-top:7mm}
+}

@@ -963,7 +963,7 @@ const ventPricing=calculateRoofVentPricing(
 );
 const glazingInputs = { ...savedInputs, ...totalsInput };
 let fixedGlazingPricing = {};
-if ((!glazingInputs.roofStyle || glazingInputs.roofStyle === 'leanTo') && glazingInputs.leanToFixedGlazing?.bay) {
+if ((!glazingInputs.roofStyle || glazingInputs.roofStyle === 'leanTo') && (glazingInputs.leanToFixedGlazing?.bay || glazingInputs.leanToFixedGlazing?.quantity)) {
   const geometry = computeLeanToManufactureGeometry({
     internalProjectionMM: Number(glazingInputs.internalProjectionMM ?? glazingInputs.projMM),
     pitchDeg: Number(glazingInputs.pitchDeg ?? 15),

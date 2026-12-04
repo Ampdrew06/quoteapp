@@ -1,3 +1,4 @@
+import LeanToTradeGlazingOptions from '../../components/LeanToTradeGlazingOptions';
 import LeanToFixedGlazingOptions from '../../components/LeanToFixedGlazingOptions';
 import {buildLeanToFixedGlazing} from '../../lib/geometry/leanToFixedGlazing';
 import {calculateLeanToFixedGlazing, priceLeanToRoof} from '../../lib/Calculations/leanToFixedGlazingPricing';
@@ -25,7 +26,7 @@ import { readSummaryAddedItems } from "../../lib/Calculations/summaryAddedItems"
 import PlanDiagramHippedLeanTo from "../../components/PlanDiagramHippedLeanTo";
 import { calculateHippedLeanToGeometry } from "../../lib/geometry/hippedLeanToGeometry";
 import HippedLeanToOptions from "../../components/HippedLeanToOptions";
-import { isAdminUser } from "../../lib/userRole";
+import { isAdminUser, isTradeUser } from "../../lib/userRole";
 import { getCustomers } from "../../lib/customers";
 import React, { useMemo, useState, useEffect } from "react";
 import { getMaterials } from "../../lib/materials";
@@ -729,6 +730,7 @@ useEffect(() => {
   };
 }, []);
 const isAdmin = isAdminUser();
+const tradeGlazing = isTradeUser() && roofStyle === "leanTo";
 const widthOutsideTradeRange = roofStyle === "leanTo" && outsideSizeRange(widthMM, 1000, 15000);
 const projectionOutsideTradeRange = roofStyle === "leanTo" && outsideSizeRange(projMM, 1000, 4000);
 const outsideTradeRange = widthOutsideTradeRange || projectionOutsideTradeRange;
@@ -1000,7 +1002,7 @@ if (q.deliveryDistanceMiles != null) {
 
 const exclusions = useMemo(() => ({}), []); // Landing = no exclusions (customer-facing)
 
-const ventLayoutInputs={roofStyle,roofVentQuantities,roofVentOffsetsMM,widthMM,projMM,pitchDeg,leanToRafterPositionsMM};
+const ventLayoutInputs={roofStyle,roofVentQuantities,roofVentOffsetsMM,widthMM,projMM,pitchDeg,leanToRafterPositionsMM,leanToFixedGlazing};
 const ventLayout=buildLeanToVentLayout(ventLayoutInputs,m);
 const hippedVentLayout=buildHippedLeanToVentLayout(hippedGeom,roofStyle==='hippedLeanTo'?hippedVentQuantities:null);
 const storeHippedVents = quantities => {
@@ -1024,7 +1026,8 @@ const proposedVentCentre=(id,centre)=>{
 const layoutWithVentSettings=settings=>buildLeanToVentLayout({...ventLayoutInputs,roofVentOffsetsMM:settings},m);
 const canMoveVent=(id,delta)=>{
   const vent=ventLayout.openings.find(item=>item.id===id);
-  return !layoutWithVentSettings(proposedVentCentre(id,vent.centreMM+delta)).error;
+  const candidate=layoutWithVentSettings(proposedVentCentre(id,vent.centreMM+delta));
+  return !candidate.error&&!candidate.fixedGlazingError;
 };
 const storeRoofVents=(quantities,offsets)=>{
   setRoofVentQuantities(quantities);
@@ -1034,7 +1037,8 @@ const storeRoofVents=(quantities,offsets)=>{
 };
 const positionVent = (id, centre) => {
   const settings = proposedVentCentre(id, centre);
-  const { error } = layoutWithVentSettings(settings);
+  const candidate = layoutWithVentSettings(settings);
+  const error = candidate.error ?? candidate.fixedGlazingError;
   if (!error) storeRoofVents(roofVentQuantities, settings);
   return error;
 };
@@ -1483,6 +1487,18 @@ const changeFixedGlazing=value=>{
  setLeanToFixedGlazing(value);
  persist({leanToFixedGlazing:value});
 };
+const fixedGlazingLayoutWith=settings=>buildLeanToVentLayout({...ventLayoutInputs,leanToFixedGlazing:settings},m);
+const movedFixedGlazing=(index,delta)=>({
+ ...leanToFixedGlazing,bay:undefined,rafters:undefined,quantity:fixedGlazing.openings.length,
+ centresMM:fixedGlazing.openings.map((opening,i)=>opening.centreMM+(i===index?delta:0)),
+});
+const canMoveFixedGlazing=(index,delta)=>{
+ const candidate=fixedGlazingLayoutWith(movedFixedGlazing(index,delta));
+ return !candidate.error&&!candidate.fixedGlazingError;
+};
+const moveFixedGlazing=(index,delta)=>{
+ if(canMoveFixedGlazing(index,delta))changeFixedGlazing(movedFixedGlazing(index,delta));
+};
 const missingWidth = !Number(widthMM);
 const missingProjection = !Number(projMM);
 const missingPostcode = !isAdmin && !String(deliveryPostcode || "").trim();
@@ -1500,7 +1516,9 @@ const showQuoteResult = showQuote && !tradeSizeBlocked && !ventPricing.error && 
 const leanToPlan = (
   <PlanDiagramLeanTo
     roofVentLayout={ventLayout}
-    fixedGlazingOpening={fixedGlazing.opening}
+    fixedGlazingOpenings={fixedGlazing.openings}
+    onMoveFixedGlazing={isAdmin||tradeGlazing?moveFixedGlazing:undefined}
+    canMoveFixedGlazing={canMoveFixedGlazing}
     canMoveVent={canMoveVent}
     onMoveVent={positionVent}
     rafterPositionsMM={leanToRafterPositionsMM}
@@ -2374,19 +2392,6 @@ onChange={(e) => {
         </label>
       )}
     </div>
-    {isAdmin&&roofStyle==="leanTo"&&<LeanToFixedGlazingOptions value={leanToFixedGlazing} result={fixedGlazing} pricingError={fixedGlazingPricing.error} onChange={changeFixedGlazing}/>}
-    {roofStyle === "leanTo" && (
-      <RoofVentOptions
-        quantities={roofVentQuantities}
-        pricing={ventPricing}
-        layout={ventLayout}
-        inputStyle={inputStyle}
-        buttonStyle={primaryBtn}
-        onPosition={positionVent}
-        onCentre={() => storeRoofVents(roofVentQuantities, {})}
-        onChange={quantities => storeRoofVents(quantities, {})}
-      />
-    )}
   </div>
 )}
 {roofStyle === "hippedLeanTo" && (
@@ -2567,6 +2572,48 @@ onKeyDown={(e) => {
     </label>
   </div>
 )}
+{roofStyle === "leanTo" && (
+  <details style={{ marginTop: 14, border: "1px solid #d1d5db", borderRadius: 8 }}>
+    <summary style={{ padding: "9px 12px", fontWeight: 600, color: "#334155", cursor: "pointer" }}>
+      Glazing Options
+    </summary>
+    <div style={{
+      display: "grid",
+      gridTemplateColumns: isMobile ? "1fr" : "repeat(2, minmax(0, 1fr))",
+      gap: 10,
+      padding: "0 10px 10px",
+    }}>
+    {isAdmin&&roofStyle==="leanTo"&&<LeanToFixedGlazingOptions value={leanToFixedGlazing} result={fixedGlazing} pricingError={fixedGlazingPricing.error} onChange={changeFixedGlazing} canSetQuantity={settings=>{const layout=fixedGlazingLayoutWith(settings);return !layout.error&&!layout.fixedGlazingError;}}/>}
+    {tradeGlazing && <LeanToTradeGlazingOptions fixed={leanToFixedGlazing}
+      onFixedChange={changeFixedGlazing}
+      canAddFixed={settings=>{
+        const layout=fixedGlazingLayoutWith(settings);
+        return !layout.error&&!layout.fixedGlazingError;
+      }}
+      fixedError={fixedGlazingPricing.error} vents={roofVentQuantities} ventError={ventPricing.error||ventLayout.error}
+      onVentsChange={quantities=>{
+        const layout=buildLeanToVentLayout({...ventLayoutInputs,roofVentQuantities:quantities,roofVentOffsetsMM:{}},m);
+        const reducing=Object.values(quantities).reduce((sum,value)=>sum+Number(value),0) <
+          Object.values(roofVentQuantities).reduce((sum,value)=>sum+Number(value),0);
+        if(!reducing&&(layout.error||layout.fixedGlazingError))return layout.error??layout.fixedGlazingError;
+        storeRoofVents(quantities,{});
+      }}
+      inputStyle={inputStyle} buttonStyle={primaryBtn}/>}
+    {roofStyle === "leanTo" && !tradeGlazing && (
+      <RoofVentOptions
+        quantities={roofVentQuantities}
+        pricing={ventPricing}
+        layout={ventLayout}
+        inputStyle={inputStyle}
+        buttonStyle={primaryBtn}
+        onPosition={positionVent}
+        onCentre={() => storeRoofVents(roofVentQuantities, {})}
+        onChange={quantities => storeRoofVents(quantities, {})}
+      />
+    )}
+    </div>
+  </details>
+)}
           </div>
           <div
   style={{
@@ -2638,11 +2685,17 @@ title={
         {isAdmin&&roofStyle==='leanTo'&&(!ventLayout.active||!ventLayout.error)&&<RafterPositionEditor
           widthMM={num(widthMM)} positions={ventLayout.positions} materials={m} admin={isAdmin}
           showFacetSelector={false} collapsed
-          lockedCentresMM={ventLayout.lockedCentresMM} lockedMemberLabel="Vent rafter — move using the vent centre"
+          lockedCentresMM={ventLayout.lockedCentresMM} lockedMemberLabel="Opening support — move using the plan arrows"
           automaticPositions={ventLayout.automaticPositions}
           extraControls={<p>Rafter centres from the left internal edge. Moving a vent recalculates the other rafters.</p>}
           onApply={positions=>{
-            if(ventLayout.active){
+            if(leanToFixedGlazing?.quantity){
+              const settings={...leanToFixedGlazing,rafters:positions};
+              const result=fixedGlazingLayoutWith(settings);
+              const error=result.error??result.fixedGlazingError;
+              if(error)return error;
+              changeFixedGlazing(settings);
+            }else if(ventLayout.active){
               const settings={...roofVentOffsetsMM,rafters:positions};
               const {error}=layoutWithVentSettings(settings);
               if(error)return error;
@@ -3138,6 +3191,10 @@ title={
                 <div>
                   <b>Fascia/Soffit</b>: <b>{plasticsColor}</b> · <b>Gutter</b>: {gutterProfile} / {gutterColor}, outlet {gutterOutlet}
                 </div>
+                {tradeGlazing && ventPricing.count > 0 && <div><b>Roof vents</b>: {ventPricing.openingNote ?? ventPricing.specification}</div>}
+                {tradeGlazing && fixedGlazing.openings?.length > 0 && <div>
+                  <b>Fixed glazing</b>: {fixedGlazing.openings.length} × {fixedGlazing.opening.widthMM} mm · {fixedGlazing.opening.finish} · {fixedGlazing.opening.cappingColour} cappings
+                </div>}
               </div>
               
             </div>
@@ -3150,6 +3207,8 @@ title={
       Subtotal: <b>£{(pricing.net ?? 0).toFixed(2)}</b>
     </div>
     {ventPricing.count>0&&<div>{ventPricing.openingNote??`Roof vents included: £${(ventPricing.net??0).toFixed(2)} ex VAT`}</div>}
+    {tradeGlazing && fixedGlazing.openings?.length > 0 && !pricing.manualFixedGlazingCost &&
+      <div>Fixed glazing included: £{(fixedGlazingPricing.net ?? 0).toFixed(2)} ex VAT</div>}
     <div>
       VAT ({((pricing.vatRate ?? 0) * 100).toFixed(0)}%): £{(pricing.vat ?? 0).toFixed(2)}
     </div>

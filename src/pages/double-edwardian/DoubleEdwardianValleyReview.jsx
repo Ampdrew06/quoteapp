@@ -4,8 +4,24 @@ import {buildDoubleEdwardianValleyOrder,epdmDefaultAllowanceMM,valleySurfaces} f
 const mm=n=>Number(n.toFixed(1)).toLocaleString('en-GB');
 
 export default function DoubleEdwardianValleyReview({geometry:g,inputs={},onChange,controlsOnly=false}){
- if(!g?.valid)return null;
  const {valleySurface, valleyFinish}=inputs;
+ const controls=<div style={{display:'grid',gap:10,gridTemplateColumns:'repeat(auto-fit,minmax(min(100%, 230px),1fr))'}}>
+  <label>Rear valley covering (required)
+   <select required value={valleyFinish||''} onChange={e=>onChange({valleyFinish:e.target.value})}>
+    <option value="">Select a covering</option>
+    <option value="epdm">EPDM — rubber and adhesives</option>
+    <option value="grp">No rubber or adhesives supplied</option>
+   </select>
+  </label>
+  <label>Valley meets{valleyFinish==='epdm'?' (required for EPDM)':''}
+   <select required={valleyFinish==='epdm'} value={valleySurface||''} onChange={e=>onChange({valleySurface:e.target.value})}>
+    <option value="">Select the adjoining surface</option>
+    {Object.entries(valleySurfaces).map(([key,label])=><option key={key} value={key}>{label}</option>)}
+   </select>
+  </label>
+ </div>;
+ if(controlsOnly)return <section aria-label="Rear valley covering" className="de-valley-controls">{controls}</section>;
+ if(!g?.valid)return null;
  const order=buildDoubleEdwardianValleyOrder(g,inputs);
  const scale=Math.min(540/g.externalWidthMM,170/g.projectionMM);
  const x=v=>360+(v-g.widthMM/2)*scale,y=v=>88+v*scale;
@@ -29,12 +45,7 @@ export default function DoubleEdwardianValleyReview({geometry:g,inputs={},onChan
    <li>R1 valley plate / external roof width: <strong>{mm(g.externalWidthMM)} mm</strong>.</li>
   </ul>
   </>}
-  <label>Valley meets <select value={valleySurface||''} onChange={e=>onChange({valleySurface:e.target.value})}>
-   <option value="">To confirm</option>{Object.entries(valleySurfaces).map(([key,label])=><option key={key} value={key}>{label}</option>)}
-  </select></label>{' '}
-  <label>Waterproofing planned <select value={valleyFinish||''} onChange={e=>onChange({valleyFinish:e.target.value})}>
-   <option value="">To confirm</option><option value="epdm">EPDM — rubber and adhesives</option><option value="grp">GRP — no rubber or adhesives supplied</option>
-  </select></label>
+  {controls}
   {!controlsOnly&&<>  {!order?<p>Select what the valley meets to include materials in the estimate.</p>:<>
    <p><strong>{order.sheets} × 18 mm OSB sheet{order.sheets===1?'':'s'}</strong> (2,400 × 1,200 mm). Estimated from nominal 280 mm strips: {mm(order.runsMM[0])} mm Timberlite side{order.runsMM.length>1?` and ${mm(order.runsMM[1])} mm bungalow side (including 500 mm total extra)`:' only'}.</p>
    {valleyFinish==='epdm'&&<>
@@ -44,7 +55,7 @@ export default function DoubleEdwardianValleyReview({geometry:g,inputs={},onChan
     </details>
     {order.error?<p role="alert">{order.error}</p>:<p><strong>{order.epdm.map(({length,qty})=>`${qty} × 1 m × ${length/1000} m`).join(' + ')}</strong> · {mm(order.totalMM)} mm total stock · {mm(order.excessMM)} mm over the valley width. Includes one 2.5 L tub of deck adhesive and one can of bonding adhesive.</p>}
    </>}
-   {valleyFinish==='grp'&&<p>OSB is included. GRP materials are priced separately.</p>}
+   {valleyFinish==='grp'&&<p>OSB is included. No rubber or adhesives supplied.</p>}
    {!valleyFinish&&<p>OSB is included. Choose the waterproofing to complete this part of the estimate.</p>}
   </>}
   <p>Material allowance only. Confirm the board cuts, liner joints, end returns, falls and outlets for the job.</p>

@@ -34,14 +34,20 @@ export default function ModernOrderForm({data:d}){
  };
  const field=(key,label,options={})=><Field label={label} value={fields[key]} onChange={value=>{dirty.current=true;setFields(old=>({...old,[key]:value}));setMessage('Unsaved changes.');}} {...options}/>;
  const notes=[...(d.supplyNotes??[]),...supplyOmissionNotes(d.notIncluded),...(d.notes?[d.notes]:[])];
+ const fixed=d.fixedGlazingOpening;
+ const count=d.fixedGlazingCount||1;
+ const finishes=[...new Set((d.fixedGlazingOpenings??[]).map(unit=>unit.finish))];
+ const glassRows=fixed
+  ? [['Glass specification',`${count} ${count===1?"unit":"units"} - ${fixed.widthMM}mm - ${finishes.length>1?finishes.join(", "):fixed.finish}`],['Capping colour',fixed.cappingColour]]
+  : [['Fixed glazing',d.glazing??'—'],...(d.glassSpec?[['Glass specification',d.glassSpec]]:[])];
  const spec=[
   ['Roof style',d.roof],['Internal size',`${d.width} × ${d.projection}`],['Tile system',d.product],['Tile colour',d.colour],
   ['Fascia / soffit',d.fascia],['Guttering',d.gutter],['Downpipes',d.gutter==='Not Included'||d.gutter==='None'?'Not included':'Round'],
   ['Roof pitch',d.pitch!=null?`${Number(d.pitch).toFixed(1)}°`:'—'],['Frame thickness',d.frame],['Internal roof cover',d.orderCover??d.cover],
-  ['Roof vents',d.vents??'—'],['Fixed glazing',d.glazing??'—'],
-  ...(d.ventSpec?[['Vent specification',d.ventSpec]]:[]),...(d.glassSpec?[['Glass specification',d.glassSpec]]:[]),...(d.uValue?[['U-value',d.uValue]]:[])
+  ['Roof vents',d.vents??'—'],
+  ...(d.ventSpec?[['Vent specification',d.ventSpec]]:[]),...glassRows,...(d.uValue?[['U-value',d.uValue]]:[])
  ];
- return <article className="rd-sheet mof">
+ return <article className={`rd-sheet mof${fixed?' mof-fixed-glazing':''}`}>
   <div className="mof-save-controls"><button type="button" disabled={saving||!recordId} onClick={save}>{saving?'Saving…':'Save order details'}</button><span role="status">{message||'Save changes here before leaving this page.'}</span></div>
   <header className="mof-header"><img src={logo} alt="Timberlite"/>
    <div><h1>ORDER FORM</h1><div>{d.job?'Order '+d.job+' / ':''}Quote {d.quote}</div><div>Date: {d.processed}</div></div>

@@ -1,3 +1,4 @@
+import {buildLeanToFixedGlazing} from '../../lib/geometry/leanToFixedGlazing';
 import {buildHippedLeanToVentLayout} from '../../lib/geometry/hippedLeanToVentLayout';
 import {manufactureFrontSupply} from '../documents/documentSupplyNotes';
 import {calculateRoofVentPricing} from '../../lib/Calculations/roofVentPricing';
@@ -315,6 +316,10 @@ const rightWall =
       }),
     [ip, pitchDeg, soffit, sft]
   );
+
+  const fixedGlazing = (q.roofStyle ?? 'leanTo') === 'leanTo'
+    ? buildLeanToFixedGlazing({inputs:{...q,widthMM:iw,projMM:ip},materials:m,geometry:manufactureGeom,vents:ventLayout})
+    : {};
 
   // Rafter count / centres
   const spacing = num(m.rafter_spacing_mm ?? 665);
@@ -1987,7 +1992,7 @@ const ringBeamManufactureSchedule = useMemo(
  <section className="pm-page pm-front-page">
  <ManufactureBookFront
   supply={manufactureFrontSupply({...q, summaryPricingState:controls},m,'lean-to')}
-  roof={{customerName:customer,reference:customerRef,style:roofStyleLabel,pitch:`${pitchDeg}°`,frame:`${sft} mm`,tileType:(tileType||'—').toString().replace(/^./,c=>c.toUpperCase()),tileColour,fasciaColour,soffit:soffitDisplay,gutters:gutterDisplay,downpipes:downpipeDisplay,boxGutters:boxGutterDetails,glazing:[ventSpecification,q.glazed_options||q.glazedOptions].filter(Boolean).join(" · "),dimensions:`${iw} × ${ip}mm`,weight:planSummary?`${planSummary.installedWeightKg.toFixed(1)}kg incl. plasterboard`:'—'}}
+  roof={{customerName:customer,reference:customerRef,style:roofStyleLabel,pitch:`${pitchDeg}°`,frame:`${sft} mm`,tileType:(tileType||'—').toString().replace(/^./,c=>c.toUpperCase()),tileColour,fasciaColour,soffit:soffitDisplay,gutters:gutterDisplay,downpipes:downpipeDisplay,boxGutters:boxGutterDetails,glazing:[ventSpecification,fixedGlazing.opening&&`${fixedGlazing.openings.length} x Fixed ${fixedGlazing.openings.length===1?"Unit":"Units"} ${fixedGlazing.opening.widthMM}mm`,q.glazed_options||q.glazedOptions].filter(Boolean).join(" · "),dimensions:`${iw} × ${ip}mm`,weight:planSummary?`${planSummary.installedWeightKg.toFixed(1)}kg incl. plasterboard`:'—'}}
   job={activeJob}
   details={{job_number:jobDetails.jobNumber,requested_delivery_date:jobDetails.requested_delivery_date,order_notes:jobDetails.notes,delivery_address_json:{deliveryType:jobDetails.deliveryType,deliveryAddress:jobDetails.deliveryAddress,contactName:jobDetails.contactName,contactPhone:jobDetails.contactPhone}}}
   extras={planSummary?Object.values(planSummary.sections).flatMap(section=>section.lines).filter(row=>row.isAddedItem&&row.qty>0&&row.usage!=='factory').map(row=>`${row.qty} ${row.units} ${row.label}`):[]}
@@ -2004,7 +2009,7 @@ const ringBeamManufactureSchedule = useMemo(
           details={{customer:customer,reference:customerRef,roof:roofStyleLabel,frame:`${sft}mm`,tiles:[tileType,tileColour].filter(Boolean).join(' — '),fascia:fasciaColour,gutter:[gutterColour,gutterProfile].filter(Boolean).join(' — '),weight:planSummary?`${planSummary.installedWeightKg.toFixed(1)}kg incl. plasterboard`:'—'}}
           facets={[{label:'Front',pitch:`${Number(pitchDeg).toFixed(1)}°`,support:`${frameOn} mm frame`,soffit:`${Math.round(soffit)} mm`}]}
           elevation={hasRoofDimensions?<LeanToSideElevationManufacture manufactureGeom={manufactureGeom} pitchDeg={pitchDeg}/>:null}
-          notes={<span><b>Identical rafters:</b> P{firstRafterNo}–P{lastRafterNo} · ×{rafterCount} · manufacture all to the Side Elevation / Height Check above. Rafter centres are measured from the left external end of the front ringbeam.{ventLayout.active&&" Vent height is indicative."}</span>}
+          notes={<span><b>Identical rafters:</b> P{firstRafterNo}–P{lastRafterNo} · ×{rafterCount} · manufacture all to the Side Elevation / Height Check above. Rafter centres are measured from the left external end of the front ringbeam.{ventLayout.active&&" Vent height is indicative."}{fixedGlazing.note&&<><br/><b>{fixedGlazing.note} Capping colour: {fixedGlazing.opening.cappingColour}.</b></>}</span>}
         >
           {hasRoofDimensions?(<PlanDiagramLeanToManufacture
     iw={iw}
@@ -2022,6 +2027,7 @@ const ringBeamManufactureSchedule = useMemo(
     rafterSpacing={spacing}
     firstCentre={first}
     roofVentLayout={ventLayout}
+    fixedGlazingOpenings={fixedGlazing.openings}
     rafterPositionsMM={ventLayout.positions}
     pitchDeg={pitchDeg}
     outlet={gutterOutlet}

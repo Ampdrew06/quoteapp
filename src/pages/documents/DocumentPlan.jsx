@@ -1,3 +1,4 @@
+import {buildDoubleEdwardianMaterialsModel} from '../../lib/Calculations/doubleEdwardianMaterialsModel';
 import {buildCombinationGeometry} from '../../lib/geometry/combinationGeometry';
 import {CombinationPlan} from '../combination/CombinationDesign';
 import {buildLeanToFixedGlazing} from '../../lib/geometry/leanToFixedGlazing';
@@ -26,11 +27,19 @@ import {DoubleEdwardianPlan} from '../double-edwardian/DoubleEdwardianDesign';
 const builders={combination:[buildCombinationGeometry,CombinationPlan],gable:[buildGableGeometry,GableCustomerPlan],edwardian:[buildEdwardianGeometry,EdwardianCustomerPlan],victorian:[buildVictorianGeometry,VictorianCustomerPlan],'victorian-five':[buildVictorianFiveGeometry,VictorianCustomerPlan],'victorian-hipped':[buildVictorianHippedGeometry,VictorianHippedCustomerPlan]};
 export function documentPlan(family,inputs,materials,{separateOutlineStrokes=false,valleyMaterials}={}) {
  if(family==='double-edwardian'){
-  const geometry=buildDoubleEdwardianGeometry(inputs);
+  const model=inputs.doubleEdwardianFixedGlazing?buildDoubleEdwardianMaterialsModel({inputs,materials}):null;
+  const fixed=model?.audits?.fixedGlazing;
+  const geometry=(fixed?model.audits.geometry:null)??buildDoubleEdwardianGeometry(inputs);
+  const fixedGlazingOpenings=(model?.audits?.fixedGlazingUnits??[]).map(unit=>({
+   bayNumber:unit.bayNumber,widthMM:600,finish:unit.glass.label,cappingColour:'Grey',
+   facetId:unit.facetId,outline:unit.outline,
+  }));
   const valleyLabel=valleyMaterials?.valley_epdm_included
    ? (valleyMaterials.valley_osb_included?'Rear valley · EPDM and OSB':'Rear valley · EPDM')
    : valleyMaterials?.valley_osb_included?'Rear valley · OSB':'Rear valley';
-  return {geometry,drawing:geometry.valid?<DoubleEdwardianPlan geometry={geometry} separateOutlineStrokes={separateOutlineStrokes} valleyLabel={valleyLabel} customerDocument/>:null};
+  return {geometry,fixedGlazingOpenings,tileSurface:fixed?model.audits.tiles.surface:undefined,
+   drawing:geometry.valid&&(!inputs.doubleEdwardianFixedGlazing||fixed)?<DoubleEdwardianPlan geometry={geometry}
+    ringBeamSchedule={fixed?model.audits.ring:undefined} glassOutlines={fixedGlazingOpenings.map(unit=>unit.outline)} separateOutlineStrokes={separateOutlineStrokes} valleyLabel={valleyLabel} customerDocument/>:null};
  }
  if (builders[family]) {
   const [build,Plan]=builders[family];
@@ -58,9 +67,9 @@ export function documentPlan(family,inputs,materials,{separateOutlineStrokes=fal
  if(i.roofStyle!=='hippedLeanTo'){
   const geometry=computeLeanToManufactureGeometry({internalProjectionMM:ip,pitchDeg,soffitDepthMM:soffit,frameThicknessMM:sft});
   const roofVentLayout=buildLeanToVentLayout(i,m);
-  const fixedGlazingOpening=buildLeanToFixedGlazing({inputs:i,materials:m,geometry,vents:roofVentLayout}).opening;
-  return {geometry,roofVentLayout,fixedGlazingOpening,drawing:<PlanDiagramLeanTo fixedGlazingOpening={fixedGlazingOpening} {...common} separateOutlineStrokes={separateOutlineStrokes} sft={sft}
-   roofVentLayout={roofVentLayout} rafterPositionsMM={i.leanToRafterPositionsMM} leftSupportDepthMM={Number(i.leftSupportDepthMM??70)} rightSupportDepthMM={Number(i.rightSupportDepthMM??70)}
+  const {openings:fixedGlazingOpenings=[]}=buildLeanToFixedGlazing({inputs:i,materials:m,geometry,vents:roofVentLayout});
+  return {geometry,roofVentLayout,fixedGlazingOpenings,fixedGlazingOpening:fixedGlazingOpenings[0],drawing:<PlanDiagramLeanTo fixedGlazingOpenings={fixedGlazingOpenings} {...common} separateOutlineStrokes={separateOutlineStrokes} sft={sft}
+   roofVentLayout={roofVentLayout} rafterPositionsMM={roofVentLayout.positions} leftSupportDepthMM={Number(i.leftSupportDepthMM??70)} rightSupportDepthMM={Number(i.rightSupportDepthMM??70)}
    lip={Number(m.fascia_lip_mm??25)} soffit={soffit} frameOn={Number(m.frame_on_mm??70)} leftOH={leftOH} rightOH={rightOH}
    outlet={i.gutterOutlet??i.gutter_outlet} gutterColor={i.gutterColor??i.gutter_color}/>};
  }

@@ -16,19 +16,36 @@ export function calculateLeanToFixedGlazing(design, geometry, materials, manual,
   if (design.error) return { error: design.error };
   if (!design.opening || readFixedGlazingPrice(manual)) return {};
   const { widthMM, outerMM, finish } = design.opening;
-  const external = geometry.manufacturedExternalSlopeLengthMM;
+  const count = design.openings?.length ?? 1;
+ const external = geometry.manufacturedExternalSlopeLengthMM;
   const internal = geometry.internalRafterLengthMM;
-  const area = widthMM * outerMM / 1e6;
+  const area = count * widthMM * outerMM / 1e6;
   const glass = fixedGlassOptions.find(item => item.key === legacyGlass[finish] || item.label === finish);
   if (!glass) return { error: 'Select a priced glass specification in Design / Options.' };
 
-  const sideRun = 2 * (external + 110);
-  const plasterRun = 2 * (internal + widthMM);
-  const stockForTwoCuts = stock => 2 * outerMM <= stock ? 1 : 2;
-  const capQty = stockForTwoCuts(fittings.cap.stockLengthMM);
+  return priceFixedGlazingMaterials({ materials, fasciaFinish, glass, area, count,
+    sideRun: 2 * count * (external + 110), plasterRun: 2 * count * (internal + widthMM),
+    capCuts: Array(2 * count).fill(outerMM), lathCuts: Array(2 * count).fill(outerMM) });
+}
+
+export function priceFixedGlazingMaterials({ materials, fasciaFinish, glass, area, count,
+  sideRun, plasterRun, capCuts, lathCuts, glassAreas = [{glass, area}], extraRows = [] }) {
+  const stockForCuts = (cuts, stock) => {
+    if (!Number.isFinite(stock) || stock <= 0 || cuts.some(cut => cut > stock)) return null;
+    const remaining = [];
+    for (const cut of [...cuts].sort((a, b) => b - a)) {
+      const bar = remaining.findIndex(length => length >= cut);
+      if (bar === -1) remaining.push(stock - cut);
+      else remaining[bar] -= cut;
+    }
+    return remaining.length;
+  };
+  const capQty = stockForCuts(capCuts, fittings.cap.stockLengthMM);
+  const gasketQty = stockForCuts(capCuts, fittings.pressurePlate.stockLengthMM);
   const lathStockMM = Number(materials.lath25x50?.stock_len_m ?? 4.8) * 1000;
-  if (outerMM > Math.min(fittings.cap.stockLengthMM, fittings.pressurePlate.stockLengthMM, lathStockMM)) {
-    return { error: 'The glazing side length exceeds available cap, gasket or lath stock. Use a manual quotation for this bay.' };
+  const lathQty = stockForCuts(lathCuts, lathStockMM);
+  if ([capQty, gasketQty, lathQty].includes(null)) {
+    return { error: 'A glazing side exceeds available capping, angle bead, gasket or lath stock. Use a manual quotation for this bay.' };
   }
 
   const beadKey = String(fasciaFinish ?? 'white').toLowerCase() === 'white'
@@ -38,21 +55,23 @@ export function calculateLeanToFixedGlazing(design, geometry, materials, manual,
     const unitCost = rate(override);
     rows.push({ key: item.key, label: item.label, quantity, unitCost, cost: roundMoney(quantity * unitCost) });
   };
-  add({ ...glass, label: `${glass.label} glass (m²)` }, area);
-  add(fixedGlazingRates.find(item => item.key === 'glazing_fixed_blackout_strip'), 2);
-  add(fixedGlazingRates.find(item => item.key === 'glazing_fixed_pane_step'), 1);
+  for (const {glass:specification,area:quantity} of glassAreas) add({ ...specification, label: `${specification.label} glass (m²)` }, quantity);
+  add(fixedGlazingRates.find(item => item.key === 'glazing_fixed_blackout_strip'), 2 * count);
+  add(fixedGlazingRates.find(item => item.key === 'glazing_fixed_pane_step'), count);
   add(fixedGlazingRates.find(item => item.key === 'glazing_fixed_energy_surcharge'), area);
   add(fittings.foamTape, Math.ceil(sideRun / fittings.foamTape.stockLengthMM));
   add(fittings.flashing, Math.ceil(sideRun / fittings.flashing.stockLengthMM));
-  add(fittings.plate, 1);
+  add(fittings.plate, count);
   add({ key: beadKey, label: 'Plaster bead (3 m lengths)' }, Math.ceil(plasterRun / 3000));
   add({ key: 'lath25x50_bar_price', label: '25 × 50 mm side laths (stock lengths)' },
-    stockForTwoCuts(lathStockMM), materials.lath25x50_bar_price ?? Number(materials.lath25x50?.price_per_m) * lathStockMM / 1000);
-  add(fittings.pressurePlate, stockForTwoCuts(fittings.pressurePlate.stockLengthMM));
+    lathQty, materials.lath25x50_bar_price ?? Number(materials.lath25x50?.price_per_m) * lathStockMM / 1000);
+  add(fittings.pressurePlate, gasketQty);
   add(fittings.cap, capQty);
   add(fittings.angleBead, capQty * fittings.angleBead.orderQuantity / fittings.cap.orderQuantity);
   add(fittings.fabrication, capQty / fittings.fabrication.batchQuantity);
   add(fittings.coating, capQty / fittings.coating.batchQuantity);
+
+  for (const { key, label, quantity, unitCost } of extraRows) add({ key, label }, quantity, unitCost);
 
   const missing = rows.filter(row => !validRate(row.unitCost));
   const margin = rate(materials[fixedGlazingMarginKey]);

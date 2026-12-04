@@ -12,6 +12,9 @@ export default function PlanDiagramLeanTo({
   separateOutlineStrokes = false,
   roofVentLayout,
   fixedGlazingOpening,
+  fixedGlazingOpenings=fixedGlazingOpening?[fixedGlazingOpening]:[],
+  onMoveFixedGlazing,
+  canMoveFixedGlazing,
   canMoveVent,
   onMoveVent,
   iw, ip,
@@ -288,9 +291,21 @@ const rightDelta = rightWall
         return null;
       })()}
 
-      {fixedGlazingOpening&&<rect aria-label="Fixed glazed bay" x={ix+fixedGlazingOpening.xMM*scale}
-        y={oy+oh-ip_px-soffit*scale} width={fixedGlazingOpening.widthMM*scale}
-        height={fixedGlazingOpening.planHeightMM*scale} fill="#bfdbfe" fillOpacity=".8" stroke="#1e40af" strokeWidth="2"/>}
+      {fixedGlazingOpenings.map((opening,index)=>{
+        const x=ix+opening.xMM*scale,y=oy+oh-ip_px-soffit*scale;
+        const width=opening.widthMM*scale,height=opening.planHeightMM*scale;
+        const size=Math.min(28,width*.42);
+        return <g key={opening.bayNumber} aria-label={`Fixed glazing in bay ${opening.bayNumber}`}>
+          <rect {...{x,y,width,height}} fill="#bfdbfe" fillOpacity=".8" stroke="#1e40af" strokeWidth="2"/>
+          {onMoveFixedGlazing&&[-50,50].map(delta=>{
+            const label=`Move fixed unit in bay ${opening.bayNumber} ${delta<0?'left':'right'} 50 mm`;
+            return <foreignObject key={delta} x={delta<0?x+1:x+width-size-1} y={y+(height-size)/2} width={size} height={size}>
+              <button type="button" aria-label={label} title={label} disabled={!canMoveFixedGlazing(index,delta)}
+                onClick={()=>onMoveFixedGlazing(index,delta)} style={{width:'100%',height:'100%',padding:0}}>{delta<0?'‹':'›'}</button>
+            </foreignObject>;
+          })}
+        </g>;
+      })}
       {roofVentLayout?.openings.map((opening, index, openings) => {
         const x = ix + opening.xMM * scale;
         const y = oy + oh - ip_px - soffit * scale + opening.planYMM * scale;

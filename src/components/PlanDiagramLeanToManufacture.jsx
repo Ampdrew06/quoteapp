@@ -1,4 +1,3 @@
-import QuotationOutline from './QuotationOutline';
 import {resolveLeanToRafterLayout} from '../lib/geometry/leanToRafterLayout';
 // src/components/PlanDiagramLeanToManufacture.jsx
 import React, { useMemo } from "react";
@@ -29,6 +28,8 @@ export default function PlanDiagramLeanToManufacture({
   leftOH = 0, rightOH = 0,
   leftWall = false, rightWall = false,
   roofVentLayout,
+  fixedGlazingOpening,
+  fixedGlazingOpenings=fixedGlazingOpening?[fixedGlazingOpening]:[],
   rafterSpacing = 665, firstCentre = 690, rafterPositionsMM:manualRafterPositionsMM=null,
   outlet = "left", gutterColor = "black",
   pitchDeg = 15,
@@ -206,10 +207,10 @@ const rafterBays = rafterPositionsMM
       </defs>
 
       {/* --- external rectangle (wall = top, eaves = bottom) --- */}
-      <QuotationOutline editable x={ox} y={oy} width={ow} height={oh} fill="#f8fafc" stroke="#111827" strokeWidth="2" />
+      <rect x={ox} y={oy} width={ow} height={oh} fill="#f8fafc" stroke="#111827" strokeWidth="2" />
 
       {/* --- internal rectangle --- */}
-      <QuotationOutline editable
+      <rect
         x={ix}
         y={oy + oh - ip_px - (soffit * scale)}   // push down so eaves at bottom
         width={iw_px}
@@ -218,6 +219,16 @@ const rafterBays = rafterPositionsMM
         stroke="#1f2937"
         strokeWidth="1.5"
       />
+
+      {fixedGlazingOpenings.map(fixedGlazingOpening => {
+        const {xMM,widthMM,planYMM,planHeightMM,bayNumber}=fixedGlazingOpening;
+        const x=ix+xMM*scale,y=oy+oh-ip_px-soffit*scale+planYMM*scale;
+        const width=widthMM*scale,height=planHeightMM*scale;
+        return <g key={bayNumber} aria-label={`Fixed glazing in bay ${bayNumber}`}>
+          <rect {...{x,y,width,height}} fill="#bfdbfe" stroke="#1e40af" strokeWidth="2"/>
+          <text x={x+width/2} y={y+height/2} textAnchor="middle" fill="#1e3a8a" fontSize="13" fontWeight="700">B{bayNumber} · Glass</text>
+        </g>;
+      })}
 
       {/* --- rafters --- */}
       {centres.map((mm, i) => {

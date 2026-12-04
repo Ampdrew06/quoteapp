@@ -1,3 +1,4 @@
+import {fixedGlazingCustomerNote} from '../../lib/geometry/leanToFixedGlazing';
 import RoofIsometric from './RoofIsometric';
 import ModernOrderForm from './ModernOrderForm';
 import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
@@ -24,7 +25,7 @@ const inputDate=value=>{const match=/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(value
 const titleCase=s=>String(s??'').replace(/\b\w/g,c=>c.toUpperCase());
 const company='Unit 2, The Sidings Business Park, Freightliner Road, Hull, HU3 4XA';
 
-export function roofDocumentData(record,customer,geometry={},family,{includeOrder=false}={}) {
+export function roofDocumentData(record,customer,geometry={},family,{includeOrder=false,fixedGlazingOpening,fixedGlazingOpenings=fixedGlazingOpening?[fixedGlazingOpening]:[]}={}) {
  const i=record.inputs_json??{},p=record.pricing_json??{},s=p.summary??{};
  const delivery=record.delivery_address_json??{};
  const supply=documentSupplyNotes(includeOrder && !record.materials_snapshot_json ? {...record,materials_snapshot_json:getMaterials()} : record,family,{includePlasterboard:includeOrder});
@@ -32,6 +33,8 @@ export function roofDocumentData(record,customer,geometry={},family,{includeOrde
   ? [p.valley_osb_included?'Rear valley OSB supplied.':'Rear valley OSB not included.',
      p.valley_epdm_included?'Rear valley EPDM materials supplied.':'Rear valley EPDM materials not included.']
   : [];
+ const fixedUnit=fixedGlazingOpenings[0];
+ const fixedGlazingNote=fixedUnit?fixedGlazingOpenings.map(fixedGlazingCustomerNote).join(" "):p.fixedGlazingNote;
  const cover=present(i.internalRoofCover,i.internalCover,'Not Included');
  const excludedSections=new Set(supply.notIncluded.map(item=>item.section));
  const product=products[i.tileProductId??i.tileSystem??i.tile_system];
@@ -49,7 +52,7 @@ export function roofDocumentData(record,customer,geometry={},family,{includeOrde
   product:excludedSections.has('tiles')?'Not Included':product??'Tile',colour:excludedSections.has('tiles')?'Not Included':present(i.tileColour,i.tileColor,i.tile_color,'—'),
   fascia:present([i.fasciaColour??titleCase(i.plasticsColour??i.plasticsColor??i.plastics_color),i.soffitColour].filter(Boolean).join(' / '),'—'),
   tilesNotIncluded:excludedSections.has('tiles'),
-  supplyNotes:[...supply.notes,...valleyScope,...(p.fixedGlazingNote?[p.fixedGlazingNote]:Number(p.manualFixedGlazingCost??p.manualFixedGlazingNet)>0?['Fixed glazed unit included. Glass specification to be confirmed.']:[]),...(p.roofVents?.openingNote?[p.roofVents.openingNote]:[])],notIncluded:supply.notIncluded,
+  supplyNotes:[...supply.notes,...valleyScope,...(fixedGlazingNote?[fixedGlazingNote]:Number(p.manualFixedGlazingCost??p.manualFixedGlazingNet)>0?['Fixed glazed unit included. Glass specification to be confirmed.']:[]),...(p.roofVents?.openingNote?[p.roofVents.openingNote]:[])],notIncluded:supply.notIncluded,
   gutter:excludedSections.has('gutters')?'Not Included':gutter,width:mm(present(s.internalWidthMM,i.internalWidthMM,i.widthMM)),projection:mm(present(s.internalProjectionMM,i.internalProjectionMM,i.projMM)),
   height:mm(present(geometry.finishedHeightMM,geometry.externalFinishedHeightMM,geometry.finishedRoofHeightMM,geometry.calculatedMaximumFinishedHeightMM,s.externalFinishedHeightMM)),
   pitch:present(s.pitchDeg,geometry.pitchDeg,i.pitchDeg),
@@ -63,7 +66,8 @@ export function roofDocumentData(record,customer,geometry={},family,{includeOrde
   deliveryDate:present(record.requested_delivery_date,i.requestedDeliveryDate,i.requested_delivery_date,''),
   notes:customerOrderNotes(present(record.order_notes,i.orderNotes),excludedSections),
   vents:i.customerSuppliesVents?undefined:present(i.roofWindowVents,i.ventCount),ventSpec:i.customerSuppliesVents?undefined:i.ventSpec,
-  glazing:present(i.fixedGlazingUnits,i.glazingCount),glassSpec:i.glassSpec,uValue:i.uValue,
+  fixedGlazingOpening:fixedUnit,fixedGlazingOpenings, fixedGlazingCount:fixedGlazingOpenings.length,
+  glazing:fixedUnit?`${fixedGlazingOpenings.length} ${fixedGlazingOpenings.length===1?"unit · bay":"units · bays"} ${fixedGlazingOpenings.map(unit=>unit.bayNumber).join(", ")}`:present(i.fixedGlazingUnits,i.glazingCount),glassSpec:fixedUnit?.finish??i.glassSpec,uValue:i.uValue,
   paymentTerms:customer?.paymentTerms
  };
 }
@@ -173,7 +177,7 @@ export default function CustomerRoofDocument({order=false}){
  const priced=pricing&&[pricing.net,pricing.vat,pricing.gross].every(x=>x!=null&&x!==''&&Number.isFinite(Number(x)));
  const plan=priced?documentPlan(family,record.inputs_json??{},record.materials_snapshot_json??getMaterials(),{separateOutlineStrokes:!order,valleyMaterials:pricing}):{};
  const ready=record?.quote_number&&priced&&plan.drawing&&(!pricing.provisional||family==='double-edwardian');
- const d=ready?roofDocumentData(record,customer,plan.geometry,family,{includeOrder:order||includeOrder}):null;
+ const d=ready?roofDocumentData(record,customer,plan.geometry,family,{includeOrder:order||includeOrder,fixedGlazingOpenings:plan.fixedGlazingOpenings}):null;
  const subject=d?`Timberlite ${label} ${d.job||d.quote}${d.reference==='—'?'':' – '+d.reference}`:'';
  const body=`Hello,\n\nPlease find attached your Timberlite ${label.toLowerCase()}.\n\nBest regards, \n\nAndrew Price \nTimberlite Ltd. \nUnit 2, Sidings Business Park, \nFreightliner Road, \nHull, \nHU3 4XA, \n01482 609310`;
  const print=()=>{
@@ -190,7 +194,7 @@ export default function CustomerRoofDocument({order=false}){
     {ready&&<div className="rd-actions"><button type="button" onClick={print}>Print / Save as PDF</button>{d.email&&<a href={`mailto:${encodeURIComponent(d.email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`}>Open email draft</a>}<span>Choose Save as PDF, then attach it to your email.</span></div>}
    </div>
    {ready&&(order?<ModernOrderForm key={record.id} data={d}/>:<>
-    <Quotation data={d} drawing={plan.drawing} survey={plan.survey} surveyNotice={plan.surveyNotice} preview={<RoofIsometric family={family} geometry={plan.geometry} roofVentLayout={plan.roofVentLayout} fixedGlazingOpening={plan.fixedGlazingOpening} inputs={record.inputs_json??{}}/>}/>
+    <Quotation data={d} drawing={plan.drawing} survey={plan.survey} surveyNotice={plan.surveyNotice} preview={<RoofIsometric family={family} geometry={plan.geometry} tileSurface={plan.tileSurface} roofVentLayout={plan.roofVentLayout} fixedGlazingOpenings={plan.fixedGlazingOpenings} inputs={record.inputs_json??{}}/>}/>
     {includeOrder&&<ModernOrderForm key={record.id} data={d}/>}
    </>)}
   </main>
