@@ -1,0 +1,68 @@
+diff --git a/src/pages/lean-to/LeanToLanding.jsx b/src/pages/lean-to/LeanToLanding.jsx
+index 82e6d91..6c6a05f 100644
+--- a/src/pages/lean-to/LeanToLanding.jsx
++++ b/src/pages/lean-to/LeanToLanding.jsx
+@@ -2106,13 +2106,25 @@ const hasVentPreview = roofStyle === "hippedLeanTo"
+   Timberlite {roofStyle === "hippedLeanTo" ? "Hipped Lean-To" : "Lean-To"}
+ </h1>
+         </div>
+-        <p style={{ color: "#555", marginTop: 0, marginBottom: 14 }}>
++        <p className="lean-to-design-intro" style={{ color: "#555", marginTop: 0, marginBottom: 14 }}>
+           Enter your sizes and options below. We’ll show a plan preview and your price. 
+           Frame thickness is defaulted to 70mm, please confirm this when ordering.
+         </p>
+ 
++        <style>{`
++          @media (max-width: 700px) {
++            .lean-to-design-intro,
++            .lean-to-design-card label {
++              font-size: 13px;
++            }
++            .lean-to-design-card select {
++              background-color: #fff;
++            }
++          }
++        `}</style>
++
+         {/* Inputs card */}
+-        <div style={card}>
++        <div className="lean-to-design-card" style={card}>
+           {showQuote && hippedDesignErrors.length === 0 && <button
+             id="quote-edit-toggle"
+             type="button"
+@@ -2623,7 +2635,7 @@ setRequestedRightSidePitchDeg={
+   style={{
+     marginTop: 14,
+     display: "grid",
+-    gridTemplateColumns: isMobile ? "1fr" : "repeat(3, 1fr)",
++    gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+     gap: 10,
+   }}
+ >
+@@ -2644,14 +2656,6 @@ setRequestedRightSidePitchDeg={
+         >
+               Quote
+             </button>
+-            {quoteError && !showDesignError && (
+-            <div style={{ color: "#b91c1c", fontSize: 13, marginTop: 6 }}>
+-    {quoteError}
+-  </div>
+-)}
+-
+-            
+-
+             <button
+               onClick={handleSaveQuote}
+               disabled={tradeSizeBlocked}
+@@ -2680,6 +2684,11 @@ title={
+             >
+               Reset
+             </button>
++            {quoteError && !showDesignError && (
++              <div role="alert" style={{ gridColumn: "1 / -1", color: "#b91c1c", fontSize: 13 }}>
++                {quoteError}
++              </div>
++            )}
+           </div>
+         </div>
+ 
