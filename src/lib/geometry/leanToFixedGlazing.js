@@ -1,8 +1,9 @@
 import { fixedGlassOptions } from '../fixedGlazingOptions';
 import {resolveLeanToRafterLayout} from './leanToRafterLayout';
+import { fixedGlazingWidthMM } from './leanToFixedGlazingLayout';
 
 export const fixedGlazingDefaults={wallplateMM:50,eavesMM:55,stepMM:50,finish:'Neutral',cappingColour:'Grey'};
-import { fixedGlazingWidthMM } from './leanToFixedGlazingLayout';
+
 export { fixedGlazingWidthMM };
 
 const legacySpecifications = {
