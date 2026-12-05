@@ -1,3 +1,4 @@
+import {buildHippedLeanToFixedGlazing} from '../geometry/hippedLeanToFixedGlazing';
 import { getLeanToFixedGlazingDeduction } from '../geometry/leanToFixedGlazingDeduction';
 import { buildLeanToVentLayout } from '../geometry/leanToVentLayout';
 import {buildHippedRoofPlaneCovering} from './hippedRoofPlaneCovering';
@@ -142,6 +143,8 @@ export function buildAutomaticRoofTiling({
       ...commonGeometryInputs,
       hippedRafterPositionsMM: roofInputs.hippedRafterPositionsMM,
       hippedVentQuantities: roofInputs.hippedVentQuantities,
+      hippedLeanToFixedGlazing: roofInputs.hippedLeanToFixedGlazing,
+      eaves_overhang_mm: roofInputs.eaves_overhang_mm,
       hippedSides,
       bossArrangement: roofInputs.bossArrangement ?? "offset",
       leftHipWidthMM: roofInputs.leftHipWidthMM ?? 1000,
@@ -176,24 +179,32 @@ export function buildAutomaticRoofTiling({
     facets: ventFacets ?? coveringGeometry?.facets ?? geometry.facets,
   });
 
-  if(roofStyle==='hippedLeanTo'&&roofInputs.hippedVentQuantities){
+  if(roofStyle==='hippedLeanTo'&&(roofInputs.hippedVentQuantities||roofInputs.hippedLeanToFixedGlazing?.length)){
     const layout=buildHippedLeanToVentLayout(geometry,roofInputs.hippedVentQuantities);
-    if(layout.errors.length)return {roofStyle,productId,geometry,result:null,errors:layout.errors};
-    if(layout.openings.length&&!result.errors.length){
+    const glazing=buildHippedLeanToFixedGlazing(geometry,roofInputs,materials);
+    if(layout.errors.length||glazing.error)return {roofStyle,productId,geometry,result:null,errors:[...layout.errors,...(glazing.error?[glazing.error]:[])]};
+    if((layout.openings.length||glazing.openings.length)&&!result.errors.length){
       const ids={front:geometry.frontFacet?.id,left:geometry.leftFacet?.id,right:geometry.rightFacet?.id};
       const facets=result.facets.map(row=>{
-        const openings=layout.openings.filter(vent=>ids[vent.facet]===row.facet.id);
+        const fixed=glazing.openings.filter(unit=>ids[unit.facetId]===row.facet.id);
+        const openings=[...layout.openings.filter(vent=>ids[vent.facet]===row.facet.id),...fixed];
         const openingAreaM2=openings.reduce((sum,vent)=>sum+vent.areaM2,0);
         const deduction=calculateOpeningTileDeduction({openings,product:productId,pitchDeg:row.facet.pitchDeg});
         const tileQuantityRaw=Math.max(0,row.tileQuantityRaw-deduction);
-        return {...row,openingAreaM2,tileQuantityRaw,tileQuantityOrdered:Math.ceil(tileQuantityRaw)};
+        const lathRows=fixed.length?row.lathRows.map(lath=>{
+          const removed=fixed.reduce((n,unit)=>n+unit.glazingWidthAt((lath.yMM??lath.positionMM??0)*unit.cosine-unit.eavesMM),0);
+          return {...lath,widthMM:Math.max(0,lath.widthMM-removed)};
+        }):row.lathRows;
+        const lathLengthMM=fixed.length?lathRows.reduce((sum,lath)=>sum+lath.widthMM,0):row.lathLengthMM;
+        return {...row,openingAreaM2,lathRows,lathLengthMM,tileQuantityRaw,tileQuantityOrdered:Math.ceil(tileQuantityRaw)};
       });
       const tileQuantityRaw=Number(facets.reduce((sum,row)=>sum+row.tileQuantityRaw,0).toFixed(6));
       const tileQuantityRounded=Math.ceil(tileQuantityRaw);
       const tileQuantityOrdered=tileQuantityRounded+result.orderAllowanceTiles;
       const perTile=result.tileQuantityOrdered?result.fixingQuantity/result.tileQuantityOrdered:0;
       result={...result,facets,tileQuantityRaw,tileQuantityRounded,tileQuantityOrdered,
-        openingAreaM2:layout.areaM2,netFacetAreaM2:Math.max(0,result.grossFacetAreaM2-layout.areaM2),
+        lathLengthMM:facets.reduce((sum,facet)=>sum+facet.lathLengthMM,0),
+        openingAreaM2:layout.areaM2+(glazing.areaM2??0),netFacetAreaM2:Math.max(0,result.grossFacetAreaM2-layout.areaM2-(glazing.areaM2??0)),
         fixingQuantity:tileQuantityOrdered*perTile};
     }
   }

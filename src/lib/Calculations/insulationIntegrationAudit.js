@@ -105,6 +105,7 @@ export function buildHippedLeanToInsulationAudit({
   superQuilt12Price = 0,
   superQuilt15Price = 0,
   currentSummaryInternalLathM = null,
+  fixedGlazing = null,
 } = {}) {
   if (!geometry || (!geometry.hasLeftHip && !geometry.hasRightHip)) {
     return { valid: false, status: "Unavailable", errors: ["Hipped Lean-To geometry is unavailable."] };
@@ -235,8 +236,9 @@ export function buildHippedLeanToInsulationAudit({
             nonNegative(superQuiltRollWidthMM)
         )
       : 1;
+  const netQuiltAreaM2=Math.max(0,grossInternalRoofAreaM2-(fixedGlazing?.internalAreaM2??0));
   const superQuiltNominalAreaM2 =
-    (grossInternalRoofAreaM2 / quiltCoverageFactor) *
+    (netQuiltAreaM2 / quiltCoverageFactor) *
     (1 + nonNegative(superQuiltWastePercent) / 100);
   const superQuiltMix = chooseSuperQuiltMix({
     requiredNominalM2: superQuiltNominalAreaM2,
@@ -282,6 +284,14 @@ export function buildHippedLeanToInsulationAudit({
   }
   const sumRowsM = (rows) =>
     rows.reduce((sum, row) => sum + nonNegative(row.lengthMM), 0) / 1000;
+  const deductGlazing = (rows, facetId) => {
+    const units = (fixedGlazing?.openings??[]).filter(unit=>unit.facetId===facetId);
+    return rows.map(row=>({...row,lengthMM:Math.max(0,row.lengthMM-units.reduce(
+      (sum,unit)=>sum+unit.glazingWidthAt(row.positionMM*unit.cosine),0))}));
+  };
+  frontRows=deductGlazing(frontRows,'front');
+  leftRows=deductGlazing(leftRows,'left');
+  rightRows=deductGlazing(rightRows,'right');
   const frontLathM = sumRowsM(frontRows);
   const leftLathM = sumRowsM(leftRows);
   const rightLathM = sumRowsM(rightRows);
@@ -336,7 +346,7 @@ export function buildHippedLeanToInsulationAudit({
         currentPir50AreaM2 == null ? null : orderQty(currentPir50AreaM2),
     },
     superQuilt: {
-      geometricAreaM2: grossInternalRoofAreaM2,
+      geometricAreaM2: netQuiltAreaM2,
       coverageFactor: quiltCoverageFactor,
       nominalAreaM2: superQuiltNominalAreaM2,
       ...superQuiltMix,

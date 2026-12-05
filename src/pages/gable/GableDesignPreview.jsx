@@ -53,7 +53,14 @@ export default function GableDesignPreview({mode='preview',fresh=false}={}) {
    const target=shared?bay:vent.bay;
    return [vent.id,{rear:target.rear,front:target.front}];
   }));
-  setInputs(old=>({...old,gableVentBayPositions:positions,gableTrussPositionsMM:null}));
+  const next={...inputs,gableVentBayPositions:positions,gableTrussPositionsMM:null};
+  const preview=buildGableGeometry({inputs:{...resolved,...next},materials});
+  if(preview.valid&&!preview.fixedGlazing?.errors.length)setInputs(next);
+ };
+ const moveFixedGlazing=(unit,centreMM)=>{
+  if(centreMM==null||![unit.previousCentreMM,unit.nextCentreMM].includes(centreMM))return;
+  setInputs(old=>({...old,gableFixedGlazing:old.gableFixedGlazing?.map(item=>
+   item.facetId===unit.facetId&&item.centreMM===unit.centreMM?{...item,centreMM}:item)}));
  };
  const g=geometry;
  const audit=buildGableTimberAudit({geometry:g,materials});
@@ -71,7 +78,7 @@ export default function GableDesignPreview({mode='preview',fresh=false}={}) {
  return <main className={design?'gable-landing':'gable-design'} style={{maxWidth:1100,margin:'0 auto',padding:16,fontFamily:'Inter,system-ui,Arial'}}>
  <style>{`.gable-design .gable-option-panel{border:1px solid #cbd5e1;border-radius:10px;padding:18px;margin:20px 0;background:#fff}.gable-design .gable-option-panel legend{font-weight:700;padding:0 8px;color:#334155}.gable-option-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:16}.gable-design input,.gable-design select{border:1px solid #94a3b8;border-radius:6px;font:inherit}.gable-design button{padding:9px 14px;border:1px solid #94a3b8;border-radius:7px;background:#f1f5f9;cursor:pointer}.gable-design h1{font-size:25px}.gable-design h2{font-size:21px}.gable-design p{line-height:1.45}.gable-draft-actions{display:flex;gap:10px}`}</style><h1 style={{fontSize:24,fontWeight:700,margin:'12px 0 8px'}}>{technical?'Gable — Technical':design?'Timberlite Gable':'Gable — geometry preview'}</h1>
  <p style={{color:'#555',marginTop:0,marginBottom:14}}>{technical?'Read-only audits of the current Gable design. Change dimensions and options on Design/Options.':'Enter your sizes and options below. We’ll show a plan preview and your price. Frame thickness is defaulted to 70mm, please confirm this when ordering.'}</p>
- {design&&<GableDesignForm inputs={{...resolved,separateSideSoffits:admin&&inputs.separateSideSoffits}} update={update} materials={materials} customers={customers} admin={admin} onChange={patch=>setInputs(old=>({...old,...patch}))} onQuote={()=>setShowQuote(true)} onReset={()=>{if(restoreActiveDesignRecord('gable')){setInputs(readActiveDesignRecord('gable').inputs_json);setShowQuote(true);return;}clearActiveDesignRecord();setInputs({...initial,selectedCustomerId:getCurrentCustomer()?.id||'retail'});setShowQuote(false);}} showQuote={showQuote} validDesign={g.valid}/>}
+ {design&&<GableDesignForm geometry={g} inputs={{...resolved,separateSideSoffits:admin&&inputs.separateSideSoffits}} update={update} materials={materials} customers={customers} admin={admin} onChange={patch=>setInputs(old=>({...old,...patch}))} onQuote={()=>setShowQuote(true)} onReset={()=>{if(restoreActiveDesignRecord('gable')){setInputs(readActiveDesignRecord('gable').inputs_json);setShowQuote(true);return;}clearActiveDesignRecord();setInputs({...initial,selectedCustomerId:getCurrentCustomer()?.id||'retail'});setShowQuote(false);}} showQuote={showQuote} validDesign={g.valid}/>}
  {design&&<FrameThicknessEditor admin={admin} value={inputs.frameThicknessMM??70} onApply={value=>update('frameThicknessMM',value)}/>}
  {!technical&&!design&&<>
  <fieldset className="gable-option-panel"><legend>Roof dimensions</legend><div className="gable-option-grid">
@@ -105,11 +112,11 @@ export default function GableDesignPreview({mode='preview',fresh=false}={}) {
  {design&&admin&&<GableTrussPositionEditor geometry={g} inputs={resolved} materials={materials} admin={admin} onApply={positions=>setInputs(old=>({...old,gableTrussPositionsMM:positions,
   ...(g.roofVentPreview?.openings.length ? {gableVentBayPositions:Object.fromEntries(
    g.roofVentPreview.openings.map(({id,bay})=>[id,{rear:bay.rear,front:bay.front}]))} : {})}))}/>}
- {design&&!showQuote&&g.valid&&(g.roofVentPreview.openings.length>0||g.roofVentPreview.unplaced.length>0)&&
+ {design&&!showQuote&&g.valid&&
   <section style={{border:'1px solid #e5e7eb',borderRadius:12,padding:12,marginTop:16}}>
-   <h2>Plan preview</h2><GableCustomerPlan geometry={g} onMoveVent={moveVent}/>
+   <h2>Plan preview</h2><GableCustomerPlan geometry={g} onMoveVent={moveVent} onMoveFixedGlazing={moveFixedGlazing}/>
   </section>}
- {design&&!showQuote?null:design&&g.valid?<GableQuoteResults inputs={{...resolved,separateSideSoffits:admin&&inputs.separateSideSoffits}} geometry={g} materials={materials} customers={customers} onMoveVent={moveVent}/>:!g.valid?<p role="status">{g.errors.join(' ')}</p>:<>
+ {design&&!showQuote?null:design&&g.valid?<GableQuoteResults inputs={{...resolved,separateSideSoffits:admin&&inputs.separateSideSoffits}} geometry={g} materials={materials} customers={customers} onMoveVent={moveVent} onMoveFixedGlazing={moveFixedGlazing}/>:!g.valid?<p role="status">{g.errors.join(' ')}</p>:<>
  {!design&&<p>Covering: {inputs.tileProductId} · plastics: {inputs.plasticsColour} · gutter: {inputs.gutterProfile} · reference: {inputs.customerReference||'—'}</p>}
  <h2>Plan</h2>{!design&&<p><strong>Includes 5mm front soffit clearance—do not add again.</strong> Manufacturing projection: {mm(manufacturingProjection)}mm. Requested external projection remains {mm(g.externalProjectionMM)}mm.</p>}<p>Requested external {mm(g.externalWidthMM)} × {mm(g.externalProjectionMM)}mm · resolved pitch {mm(g.pitchDeg)}° · {g.layout.trussCount} trusses.</p>
  <svg viewBox="0 0 820 590" role="img" aria-label="Gable truss plan" style={{width:'100%',maxHeight:620,background:'#fff',border:'1px solid #94a3b8'}}>

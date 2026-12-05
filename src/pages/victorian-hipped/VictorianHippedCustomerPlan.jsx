@@ -4,7 +4,7 @@ import React from 'react';
 const mm=value=>Number(value).toFixed(1).replace(/\.0$/,'');
 // D/O presentation only. All coordinates and dimensions come from the applied
 // roof geometry; the detailed factory plan remains a separate component.
-export default function VictorianHippedCustomerPlan({geometry:g,separateOutlineStrokes=false,onMoveVent}){
+export default function VictorianHippedCustomerPlan({geometry:g,separateOutlineStrokes=false,onMoveVent,onMoveFixedGlazing}){
  if(!g?.valid)return null;
  const minX=Math.min(...g.externalOutline.map(p=>p.xMM)),maxX=Math.max(...g.externalOutline.map(p=>p.xMM));
  const scale=Math.min(550/(maxX-minX),430/g.externalProjectionMM),left=(820-(maxX-minX)*scale)/2,right=left+(maxX-minX)*scale,top=105,bottom=top+g.externalProjectionMM*scale;
@@ -19,6 +19,12 @@ export default function VictorianHippedCustomerPlan({geometry:g,separateOutlineS
  return <><svg viewBox="0 0 820 670" role="img" aria-label="Victorian hipped lean-to plan preview with internal and external dimensions" style={{width:'100%',display:'block',border:'1px solid #f1f5f9',borderRadius:8}}>
  <defs><marker id="vh-customer-arrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10" fill="none" stroke="#334155" strokeWidth="2"/></marker></defs>
  <QuotationOutline editable={separateOutlineStrokes} points={outline(g.externalOutline)} fill="#f8fafc" stroke="#64748b" strokeWidth="1"/>
+ {g.rafterLayout.glass?.openings.map(unit=><polygon key={`glass-${unit.bayNumber}`}
+  aria-label={`Fixed glazing in bay B${unit.bayNumber}`}
+  points={unit.corners.map(point=>`${x(point.xMM)},${y(point.yMM)}`).join(' ')}
+  fill="#bfdbfe" stroke="#2563eb" strokeWidth="1.2"/>)}
+ {g.rafterLayout.glass?.bays.map(bay=><text key={bay.bayNumber} x={x(bay.point.xMM)} y={y(bay.point.yMM)}
+  textAnchor="middle" dominantBaseline="middle" fontSize="10" fill="#1e40af">B{bay.bayNumber}</text>)}
  {g.rafterLayout?.members.map(r=>line(r.start,r.end,{key:r.id,stroke:g.rafterLayout.facets.find(f=>f.facetId===r.facetId)?.lockedVentCentresMM?.some(p=>Math.abs(p-r.positionMM)<0.01)?'#0f766e':'#2563eb',strokeWidth:3}))}
  {g.wallMembers?.map(r=>line(r.start,r.end,{key:r.id,stroke:'#111827',strokeWidth:3}))}
  {g.hips.map(h=>line(h.start,h.end,{key:h.id,stroke:'#111827',strokeWidth:3}))}
@@ -36,6 +42,35 @@ export default function VictorianHippedCustomerPlan({geometry:g,separateOutlineS
  {g.facets.slice(0,-1).map((f,i)=>{
   const index=g.internalOutline.findIndex(p=>Math.hypot(p.xMM-f.end.xMM,p.yMM-f.end.yMM)<.001),outer=g.externalOutline[index]||f.end,leftCorner=f.end.xMM<g.widthMM/2,frontCorner=Math.abs(f.end.yMM-g.projectionMM)<.001;
   return <text key={`angle-${f.id}`} data-corner-angle={g.cornerAnglesDeg[i]} x={x(outer.xMM)+(leftCorner?-12:12)} y={y(outer.yMM)+(frontCorner?22:5)} textAnchor={leftCorner?'end':'start'} fontSize="12" fill="#334155" stroke="white" strokeWidth="4" paintOrder="stroke">{Number(g.cornerAnglesDeg[i].toFixed(2))}°</text>;
+ })}
+ {onMoveFixedGlazing&&g.rafterLayout.glass?.openings.map(unit=>{
+  const facet=g.facets.find(item=>item.id===unit.facetId);
+  const sign=facet.id==='F5'?-1:1;
+  const dx=sign*(facet.end.xMM-facet.start.xMM)/facet.internalLengthMM;
+  const dy=sign*(facet.end.yMM-facet.start.yMM)/facet.internalLengthMM;
+  const centre=unit.corners.reduce((sum,p)=>({
+   xMM:sum.xMM+p.xMM/unit.corners.length,yMM:sum.yMM+p.yMM/unit.corners.length,
+  }),{xMM:0,yMM:0});
+  const size=Math.min(27,unit.widthMM*scale*0.4);
+  return <g key={`move-glass-${unit.facetId}-${unit.centreMM}`}>
+   {[unit.previousCentreMM,unit.nextCentreMM].map((target,index)=>{
+    const direction=index===0?-1:1;
+    const offsetX=dx*direction,offsetY=dy*direction;
+    const vertical=Math.abs(dx)<0.5;
+    const label=vertical?(offsetY<0?'up':'down'):(offsetX<0?'left':'right');
+    const glyph=vertical?(offsetY<0?'↑':'↓'):(offsetX<0?'‹':'›');
+    const distance=size*0.58;
+    return <foreignObject key={index} x={x(centre.xMM)+offsetX*distance-size/2}
+     y={y(centre.yMM)+offsetY*distance-size/2} width={size} height={size}>
+     <button type="button" disabled={target==null} aria-label={`Move fixed glazing in bay B${unit.bayNumber} ${label}`}
+      onClick={()=>onMoveFixedGlazing(unit.facetId,unit.centreMM,target)}
+      style={{display:'block',width:'100%',height:'100%',padding:0,border:'1px solid #0284c7',borderRadius:5,
+       color:target==null?'#475569':'#fff',background:target==null?'#e2e8f0':'#0284c7'}}>
+      {glyph}
+     </button>
+    </foreignObject>;
+   })}
+  </g>;
  })}
  {g.rafterLayout?.ventOpenings?.map(vent=>{
   const label=`${vent.facetId} roof vent · ${roofVentLabel(vent.option)}`;

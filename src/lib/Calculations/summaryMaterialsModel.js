@@ -1,3 +1,4 @@
+import {buildHippedLeanToFixedGlazing} from '../geometry/hippedLeanToFixedGlazing';
 import { getLeanToFixedGlazingDeduction } from '../geometry/leanToFixedGlazingDeduction';
 import {buildHippedLeanToVentLayout} from '../geometry/hippedLeanToVentLayout';
 import { buildLeanToVentLayout } from '../geometry/leanToVentLayout';
@@ -615,6 +616,8 @@ const hippedGeomEarly = isHippedLeanToEarly
   ? calculateHippedLeanToGeometry({
       hippedRafterPositionsMM: inputs.hippedRafterPositionsMM,
       hippedVentQuantities: inputs.hippedVentQuantities,
+      hippedLeanToFixedGlazing: inputs.hippedLeanToFixedGlazing,
+      eaves_overhang_mm: inputs.eaves_overhang_mm,
       widthMM: iw,
       projectionMM: ip,
       pitchDeg,
@@ -636,6 +639,8 @@ const hippedGeomEarly = isHippedLeanToEarly
     })
   : null;
   const hippedVentLayout=buildHippedLeanToVentLayout(hippedGeomEarly,isHippedLeanToEarly?inputs.hippedVentQuantities:null);
+  const hippedFixedGlazing=isHippedLeanToEarly?buildHippedLeanToFixedGlazing(hippedGeomEarly,inputs,m):null;
+  const hippedOpeningArea=hippedVentLayout.areaM2+(hippedFixedGlazing?.internalAreaM2??0);
   const centralTrussCosts = buildCentralBossTrussCosts({geometry:hippedGeomEarly,materials:m});
   const timberSpacing   = Number(m.rafter_spacing_mm ?? 665);
   const timberFirstCtr  = Number(m.rafter_first_center_mm ?? 690);
@@ -780,6 +785,7 @@ const hippedInsulationIntegration = isHippedLeanToEarly
       geometry: hippedGeomEarly,
       ringSchedule: hippedRingBeamSchedule,
       timberSchedule: provisionalHippedTimber,
+      fixedGlazing:hippedFixedGlazing,
       memberWidthMM: PIR_MEMBER_WIDTH_MM,
       frameMM:Number(m?.side_frame_thickness_mm??70),
       pir50WastePercent:Number(m?.pir50?.waste_pct??5),
@@ -1303,6 +1309,8 @@ const hippedGeom = isHippedLeanTo
   ? calculateHippedLeanToGeometry({
       hippedRafterPositionsMM: inputs.hippedRafterPositionsMM,
       hippedVentQuantities: inputs.hippedVentQuantities,
+      hippedLeanToFixedGlazing: inputs.hippedLeanToFixedGlazing,
+      eaves_overhang_mm: inputs.eaves_overhang_mm,
       widthMM: totalsInput.widthMM,
       projectionMM: totalsInput.projMM,
       pitchDeg: totalsInput.pitchDeg,
@@ -1611,9 +1619,9 @@ if (k === "ply18mm_wallplate_infill") {
 if (k === "slab100") {
   const useHippedAudit =
     isHippedLeanToEarly && hippedInsulationIntegration?.valid;
-  const netPirAreaM2 = useHippedAudit ? Math.max(0,hippedInsulationIntegration.pir100.netAreaM2-hippedVentLayout.areaM2) : 0;
+  const netPirAreaM2 = useHippedAudit ? Math.max(0,hippedInsulationIntegration.pir100.netAreaM2-hippedOpeningArea) : 0;
   const areaM2 = useHippedAudit
-    ? (hippedVentLayout.areaM2>0 ? netPirAreaM2*(1+Number(m?.slab100_wastage_pct??m?.pir50?.waste_pct??5)/100) : Number(hippedInsulationIntegration.pir100.orderAreaM2))
+    ? (hippedOpeningArea>0 ? netPirAreaM2*(1+Number(m?.slab100_wastage_pct??m?.pir50?.waste_pct??5)/100) : Number(hippedInsulationIntegration.pir100.orderAreaM2))
     : Number(line.qty ?? 0);
   const orderQty = useHippedAudit
     ? Number(hippedInsulationIntegration.pir100.orderQty)
@@ -2014,7 +2022,7 @@ if(isHippedLeanToEarly&&automaticRoofTilingAudit?.result&&!automaticRoofTilingAu
  });
 }
 
-const coveringPricingErrors = [...hippedVentLayout.errors];
+const coveringPricingErrors = [...hippedVentLayout.errors,...(hippedFixedGlazing?.error?[hippedFixedGlazing.error]:[])];
 if (fixedGlazingDeduction && (!automaticRoofTilingAudit.result || automaticRoofTilingAudit.errors?.length)) {
   coveringPricingErrors.push('Check the fixed glazing bay and tile layout before quoting.');
 }
@@ -3002,6 +3010,7 @@ const miscTotals = sectionTotals(miscLinesForSectionAdjusted, false);
     quantityAdjustments: adjustments,
     integratedPlasticsAudit, integratedGutterAudit,
     manufactureGeometry: isHippedLeanToEarly ? hippedGeomEarly : null,
+    hippedFixedGlazing,
     materialsWeightKg, plasterboardWeightKg, installedWeightKg,
     plasterboard: { sheets: Math.ceil(plasterboardAreaM2 / 2.88) },
     timberLinesAdjusted, tilesLinesAdjusted, plasticsLinesAdjusted, metalLinesAdjusted, gutterLinesAdjusted,

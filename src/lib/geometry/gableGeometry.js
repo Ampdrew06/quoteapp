@@ -1,3 +1,4 @@
+import {resolveGableFixedGlazing} from './gableFixedGlazing';
 import {distributeVentRafters,minimumVentRafterGapMM} from './ventRafterSpacing';
 import {roofVentOptions} from '../glazingOptions';
 import {automaticSupportCentres} from './automaticSupportSpacing';
@@ -138,16 +139,20 @@ export function buildGableGeometry({inputs={},materials={}}={}) {
  const baseLayout=buildGableTrussLayout({externalProjectionMM:manufacturingProjectionMM,trussPositionsMM:inputs.gableTrussPositionsMM});
  const defaultLayout=inputs.gableTrussPositionsMM?buildGableTrussLayout({externalProjectionMM:manufacturingProjectionMM}):baseLayout;
  const initialVents=previewRoofVents(inputs.gableVentQuantities,defaultLayout,widthMM,projectionMM,cos);
- const {layout,preview:roofVentPreview}=baseLayout.valid
+ const {layout:ventLayout,preview:roofVentPreview}=baseLayout.valid
   ?resolveGableVentTrusses(initialVents,baseLayout,projectionMM,inputs.gableVentBayPositions,inputs.gableTrussPositionsMM)
   :{layout:baseLayout,preview:initialVents};
  const feet=[leftSoffitMM,rightSoffitMM].map((soffit,i)=>{const hfcMM=frameMM+soffit+lip;return {side:i?'right':'left',hfcMM,vfcMM:depth/cos-hfcMM*tan,internalSlopeMM:half/cos,externalSlopeMM:(half+hfcMM)/cos};});
  if(feet.some(f=>f.vfcMM<=0))errors.push('Selected side soffit leaves no positive VFC.');
  const truss=buildCentralBossTrussAudit({widthMM,projectionMM,frontPitchDeg:pitchDeg,trussPitchDeg:pitchDeg,memberDepthMM:depth,ringBeamHeightMM:ringHeight,sideHfcMM:feet[0].hfcMM});
- if(!layout.valid)errors.push(...layout.errors);if(!truss.valid)errors.push(...truss.errors);
+ if(!ventLayout.valid)errors.push(...ventLayout.errors);if(!truss.valid)errors.push(...truss.errors);
+ const fixedGlazing=errors.length?null:resolveGableFixedGlazing({layout:ventLayout,vents:roofVentPreview.openings,
+  feet,width:widthMM,projection:projectionMM,frame:frameMM,cos,flatWidth:truss.closure.cutLengthMM,
+  selections:inputs.gableFixedGlazing});
+ const layout=fixedGlazing?.layout??ventLayout;
  return {valid:!errors.length,errors,...(inputs.sideSoffitMode==='none'?{soffitRequestedNone:true,compulsoryFasciaLipMM:lip}:{}),widthMM,projectionMM,frameMM,pitchDeg,leftSoffitMM,rightSoffitMM,frontOverhangMM,externalWidthMM,externalProjectionMM,manufacturingProjectionMM,frontSoffitClearanceMM,ridgeXMM:half,ridgeLengthMM:manufacturingProjectionMM,
   finishedHeightMM:heightAt(pitchDeg),heightSafetyBufferMM:inputs.maxFinishedHeightMM?5:0,feet,layout,truss,
-  roofVentPreview,
+  roofVentPreview,fixedGlazing,
   ringBeams:[{side:'left',lengthMM:manufacturingProjectionMM},{side:'right',lengthMM:manufacturingProjectionMM}],
   assumptions:['Includes 5mm front soffit clearance—do not add again. Both ring-beams and the front truss use manufacturing projection; customer projection and soffit widths are unchanged.','External dimensions follow the agreed frame + soffit / overhang convention.','Ridge remains centred on the internal width. Each side resolves its own HFC/VFC.','Rear truss has the confirmed rear faceplate/packers; PIR cradles support slabs between trusses.','Finished height uses 220mm joist, 25mm lath and 3mm covering; ridge-cap build-up remains to be confirmed.','This is a geometry preview. Pricing, loading list and manufacture outputs are not yet integrated.']};
 }

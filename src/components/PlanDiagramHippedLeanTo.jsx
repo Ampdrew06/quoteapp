@@ -34,8 +34,8 @@ export default function PlanDiagramHippedLeanTo({
   leftWall,
   rightWall,
   separateOutlineStrokes = false,
-  roofVentOpenings = [],
-  onMoveFrontVent,
+  roofVentOpenings = [], fixedGlazingOpenings = [],
+  onMoveFrontVent, onMoveSideVent, onMoveFixedGlazing, glazingBays = [],
 }) {
   const geom = calculateHippedLeanToGeometry({
     bossArrangement,
@@ -610,6 +610,11 @@ const extBack = yBack;
 />
 
 
+      {fixedGlazingOpenings.map(unit=><polygon key={unit.bayNumber} aria-label={`Fixed glazing in bay B${unit.bayNumber}`}
+        points={unit.corners.map(([u,v])=>`${x(u)},${yBack+v*scale}`).join(' ')}
+        fill="#bfdbfe" stroke="#2563eb" strokeWidth="1.2"/>)}
+      {glazingBays.map(({bayNumber,labelPoint:[u,v]})=><text key={bayNumber} x={x(u)} y={yBack+v*scale}
+        textAnchor="middle" dominantBaseline="middle" fill="#1e40af" fontSize="11">B{bayNumber}</text>)}
       {roofVentOpenings.map(vent=><polygon key={vent.id} aria-label={`Roof vent on ${vent.facet} facet`}
         points={vent.corners.map(([u,v])=>`${x(u)},${yBack+v*scale}`).join(' ')}
         fill="#dbeafe" stroke="#111827" strokeWidth="2"/>)}
@@ -626,23 +631,27 @@ const extBack = yBack;
   {round(pitchDeg, 1)}°
 </text>
 
-      {onMoveFrontVent && roofVentOpenings
-        .filter(vent => vent.facet === 'front' && vent.centreMM != null)
-        .map((vent, index) => {
-          const left = Math.min(...vent.corners.map(([u]) => x(u)));
-          const right = Math.max(...vent.corners.map(([u]) => x(u)));
-          const centreY = yBack + vent.corners.reduce((sum, [, v]) => sum + v, 0) / vent.corners.length * scale;
-          const size = Math.min(34, (right - left) * 0.45);
+      {roofVentOpenings.filter(vent=>vent.centreMM!=null).map(vent => {
+          const front=vent.facet==='front';
+          const move=front?onMoveFrontVent:onMoveSideVent;
+          if(!move)return null;
+          const index=roofVentOpenings.filter(item=>item.facet===vent.facet).indexOf(vent);
+          const xs=vent.corners.map(([u])=>x(u));
+          const ys=vent.corners.map(([,v])=>yBack+v*scale);
+          const left=Math.min(...xs),right=Math.max(...xs),top=Math.min(...ys),bottom=Math.max(...ys);
+          const size=Math.min(34,(front?right-left:bottom-top)*0.45);
           return <g key={vent.id}>
             {[
-              { direction: 'left', centre: vent.previousCentreMM, buttonX: left + 1, glyph: '‹' },
-              { direction: 'right', centre: vent.nextCentreMM, buttonX: right - size - 1, glyph: '›' },
-            ].map(({ direction, centre, buttonX, glyph }) => {
-              const label = `Move front vent ${index + 1} ${direction}`;
+              {direction:front?'left':'up',centre:vent.previousCentreMM,glyph:front?'‹':'↑',first:true},
+              {direction:front?'right':'down',centre:vent.nextCentreMM,glyph:front?'›':'↓',first:false},
+            ].map(({direction,centre,glyph,first})=>{
+              const label = `Move ${vent.facet} facet vent ${index + 1} ${direction}`;
+              const buttonX=front?(first?left+1:right-size-1):(left+right-size)/2;
+              const buttonY=front?(top+bottom-size)/2:(first?top+1:bottom-size-1);
               const disabled = centre == null;
-              return <foreignObject key={direction} x={buttonX} y={centreY - size / 2} width={size} height={size}>
+              return <foreignObject key={direction} x={buttonX} y={buttonY} width={size} height={size}>
                 <button type="button" aria-label={label} title={label} disabled={disabled}
-                  onClick={() => onMoveFrontVent(index, centre)}
+                  onClick={() => front?move(index,centre):move(vent.facet,index,centre)}
                   style={{
                     display: 'block', width: '100%', height: '100%', padding: 0, borderRadius: 6,
                     border: '1px solid #0ea5e9', background: disabled ? '#e2e8f0' : '#0284c7',
@@ -654,6 +663,16 @@ const extBack = yBack;
             })}
           </g>;
         })}
-    </svg>
+          {onMoveFixedGlazing&&fixedGlazingOpenings.map(unit=>{
+        const [u,v]=unit.corners.reduce(([a,b],[x,y])=>[a+x/unit.corners.length,b+y/unit.corners.length],[0,0]);
+        const front=unit.facetId==='front';
+        return [-1,1].map(direction=><foreignObject key={`${unit.bayNumber}:${direction}`}
+          x={x(u)-13+(front?direction*17:0)} y={yBack+v*scale-13+(front?0:direction*17)} width="26" height="26">
+          <button type="button" aria-label={`Move fixed unit in bay B${unit.bayNumber} ${front?(direction<0?'left':'right'):(direction<0?'up':'down')}`}
+            style={{width:'100%',height:'100%',padding:0,border:0,borderRadius:4,background:'#0284b6',color:'white',cursor:'pointer'}}
+            onClick={()=>onMoveFixedGlazing(unit,direction)}>{front?(direction<0?'‹':'›'):(direction<0?'↑':'↓')}</button>
+        </foreignObject>);
+      })}
+</svg>
   );
 }

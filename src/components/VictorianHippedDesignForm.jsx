@@ -1,3 +1,6 @@
+import RoofOptionsPanel from "./RoofOptionsPanel";
+import {resolveVictorianHippedFinishes} from '../lib/victorianHippedFinishes';
+import {fixedGlassOptions} from '../lib/fixedGlazingOptions';
 import {canSaveTradeRoof,ownsTradeQuote} from '../lib/myQuotes';
 import MetrotileCarriageField from './MetrotileCarriageField';
 import CustomerPicker from './CustomerPicker';
@@ -14,9 +17,16 @@ import {getCustomers} from '../lib/customers';
 import {sortCustomerList} from '../lib/customerListOrder';
 import {tileColoursFor} from '../lib/tileColours';
 import {victorianHippedDesignDefaults as victorianHippedDefaults} from '../lib/geometry/victorianHippedGeometry';
-export default function VictorianHippedDesignForm({inputs,g,materials,Plan,tools,onChange,onMoveVent,tradeCustomer=null}){
+export default function VictorianHippedDesignForm({inputs,g,materials,Plan,tools,onChange,onMoveVent,onMoveFixedGlazing,tradeCustomer=null}){
  const [customers,setCustomers]=useState([]),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
+ const finishes=resolveVictorianHippedFinishes(inputs);
  const [ventFacet,setVentFacet]=useState('');
+ const [glassBay,setGlassBay]=useState('');
+ const [glassKey,setGlassKey]=useState(fixedGlassOptions[0].key);
+ const glass=g.rafterLayout?.glass;
+ const glassUnits=inputs.victorianHippedFixedGlazing??[];
+ const selectedBay=glass?.candidates.find(bay=>String(bay.bayNumber)===glassBay);
+
  const [expanded,setExpanded]=useState(false);
  const collapsed=!!inputs.quoteDisplayed&&g.valid&&!expanded;
  const saving=useRef(false);
@@ -24,6 +34,7 @@ export default function VictorianHippedDesignForm({inputs,g,materials,Plan,tools
  const currentRecord=readActiveDesignRecord('victorian-hipped');
  const customer=tradeCustomer??(inputs.selectedCustomerId==='retail'?null:customers.find(c=>String(c.id)===String(inputs.selectedCustomerId))||null);
  const quotation=buildVictorianHippedQuotation({inputs,materials,customer,labourConfig:getLabourPricingConfig(),deliveryConfig:getDeliveryPricingConfig(),markupConfig:getMarkupPricingConfig()});
+ const glazingInvalid=glassUnits.length>0&&!quotation.valid;
  const ventQuantities = inputs.victorianHippedVentQuantities ?? {};
  const ventFacetIds = [...new Set([...(g.facets ?? []).map(facet => facet.id), ...Object.keys(ventQuantities)])];
  const activeVentFacet = ventFacetIds.includes(ventFacet) ? ventFacet : '';
@@ -43,14 +54,14 @@ export default function VictorianHippedDesignForm({inputs,g,materials,Plan,tools
   }catch(error){if(id===request.current)setMessage(error.message||'Quote was not saved.');}
   finally{saving.current=false;if(id===request.current)setBusy(false);}
  };
- const newQuote=()=>{setVentFacet('');request.current++;setBusy(false);setMessage('');setExpanded(false);clearActiveDesignRecord();onChange({...victorianHippedDefaults,...(tradeCustomer?{selectedCustomerId:tradeCustomer.id}:{})});};
+ const newQuote=()=>{setVentFacet('');setGlassBay('');request.current++;setBusy(false);setMessage('');setExpanded(false);clearActiveDesignRecord();onChange({...victorianHippedDefaults,...(tradeCustomer?{selectedCustomerId:tradeCustomer.id}:{})});};
  const reset=()=>{request.current++;setBusy(false);setMessage('');setExpanded(false);if((!tradeCustomer||ownsTradeQuote(currentRecord,tradeCustomer))&&restoreActiveDesignRecord('victorian-hipped'))onChange({...victorianHippedDefaults,...readActiveDesignRecord('victorian-hipped').inputs_json});else newQuote();};
  const postcode=value=>String(value||'').toUpperCase().replace(/\s/g,'');
  const sideMode=inputs.sideSoffitMode||'automatic',preferredSide=inputs.sideSoffitControlSide||'left',controlSide=inputs[preferredSide+'EndType']==='wall'?(preferredSide==='left'?'right':'left'):preferredSide;
  useEffect(()=>()=>{request.current++;},[]);
  const showQuote=snapshot=>{setExpanded(false);const next={...snapshot,quoteDisplayed:true};localStorage.setItem('victorianHippedPreviewInputs',JSON.stringify(next));onChange(next);};
  const quote=async()=>{
-  if(busy||!g.valid||(quotation.ventPricing&&!quotation.valid))return;
+  if(busy||!g.valid||(quotation.ventPricing&&!quotation.valid)||glazingInvalid)return;
   const code=String(inputs.deliveryPostcode||'').trim(),raw=inputs.deliveryDistanceMiles;
   if(!code&&tradeCustomer){setMessage('Enter a delivery postcode before quoting.');return;}
   if(!code||postcode(inputs.deliveryDistancePostcode)===postcode(code)&&raw!=null&&raw!==''&&Number.isFinite(Number(raw))&&Number(raw)>=0){showQuote(inputs);return;}
@@ -68,17 +79,50 @@ export default function VictorianHippedDesignForm({inputs,g,materials,Plan,tools
  {inputs.quoteDisplayed&&g.valid&&<button className="vh-edit-bar" type="button" disabled={busy} aria-expanded={!collapsed} aria-controls="vh-design-fields" onClick={()=>setExpanded(open=>!open)}>Edit {collapsed?'▾':'▴'}</button>}
  <fieldset disabled={busy} style={{border:0,padding:0,margin:0,minWidth:0}}><div id="vh-design-fields" hidden={collapsed}><div className="vh-design-grid">
  {number('Width (internal, mm)','widthMM','Internal width (mm)')}{number('Projection (internal, mm)','projMM','Internal projection (mm)')}
- <label>Tile system<select aria-label="Tile system" value={inputs.tileProductId??'britmetShingle'} onChange={e=>onChange(old=>({...old,tileProductId:e.target.value,tileColour:tileColoursFor(e.target.value)[0]}))}><option value="britmetShingle">Britmet</option><option value="liteSlate">LiteSlate</option><option value="metrotileShingle">Metrotile</option><option value="tapcoSlate">Tapco</option></select></label>
+ <label>Tile system<select aria-label="Tile system" value={finishes.tileProductId} onChange={e=>onChange(old=>({...old,tileProductId:e.target.value,tileColour:tileColoursFor(e.target.value)[0]}))}><option value="britmetShingle">Britmet</option><option value="liteSlate">LiteSlate</option><option value="metrotileShingle">Metrotile</option><option value="tapcoSlate">Tapco</option></select></label>
  <MetrotileCarriageField admin={!tradeCustomer} inputs={inputs} update={(key,value)=>onChange(old=>({...old,[key]:value}))}/>
- {select('Tile colour','tileColour',tileColoursFor(inputs.tileProductId,inputs.tileColour),tileColoursFor(inputs.tileProductId)[0])}{select('Fascia / Soffit colour','fasciaColour',['White','Black','Anthracite','Rosewood','Golden Oak'])}
+ {select('Tile colour','tileColour',tileColoursFor(finishes.tileProductId,finishes.tileColour),finishes.tileColour)}{select('Fascia / Soffit colour','fasciaColour',['White','Black','Anthracite','Rosewood','Golden Oak'],finishes.fasciaColour)}
  {number('Soffit to Front (mm)','soffitMM','Soffit (mm)')}{select('Gutter profile','gutterProfile',['Square','Round','Ogee'])}{select('Gutter colour','gutterColour',['Black','White','Brown','Anthracite'])}{number('Pitch (degrees)','pitchDeg','Front pitch (°)')}{number('Max Finished Height (mm)','maxFinishedHeightMM')}
- </div><fieldset className="vh-hip-config"><legend>Side Configuration</legend><div className="vh-design-grid vh-hip-grid">
+ </div>
+ <RoofOptionsPanel title="Hip Configuration"><div className="vh-design-grid vh-hip-grid">
  {['left','right'].map(side=><label key={side}>{side==='left'?'Left Side':'Right Side'}<select aria-label={side==='left'?'Left Side':'Right Side'} value={inputs[side+'EndType']??'victorian'} onChange={e=>{const value=e.target.value;onChange(old=>{const next={...old,[side+'EndType']:value,victorianHippedFacetPositionsMM:undefined};if(next.leftEndType==='wall'&&next.rightEndType==='wall'&&next.sideSoffitMode==='specified')next.sideSoffitMode='automatic';else if(value==='wall'&&(old.sideSoffitControlSide||'left')===side)next.sideSoffitControlSide=side==='left'?'right':'left';return next;});}}><option value="victorian">Victorian — faceted side (135° template)</option><option value="edwardian">Edwardian — 90° corner</option><option value="wall">Against a wall</option></select></label>)}
  <label>Side pitch (°)<input aria-label="Side pitch (°)" placeholder="Optional" disabled={inputs.leftEndType==='wall'&&inputs.rightEndType==='wall'} type="number" min="0" max="60" step="0.1" value={inputs.requestedSidePitchDeg??''} onChange={e=>onChange(old=>({...old,bossInsetMM:g.valid?g.bossInsetMM:old.bossInsetMM,requestedSidePitchDeg:e.target.value}))}/></label>
- </div><div className="vh-design-grid vh-hip-grid vh-soffit-controls">
+ </div></RoofOptionsPanel>
+ <RoofOptionsPanel title="Soffit Requirement"><div className="vh-design-grid vh-hip-grid">
  <SoffitRequirementControl mode={sideMode} size={inputs.specifiedSideSoffitMM??''} allowSideRestriction={!(inputs.leftEndType==='wall'&&inputs.rightEndType==='wall')} onModeChange={value=>onChange(old=>({...old,sideSoffitMode:value,sideSoffitControlSide:controlSide,...(value==='automatic'?{soffitMode:'standard'}:{})}))} onSizeChange={v=>update('specifiedSideSoffitMM',v)}/>
  {sideMode!=='automatic'&&<p>Both open sides use this requirement. Front/faceted soffits adjust to keep the fascia aligned.</p>}
- </div>{sideMode!=='automatic'&&g.valid&&<p>Front soffit automatically adjusted to {g.soffitMM.toFixed(1)}mm to keep the fascia heights aligned.</p>}<fieldset style={{margin:'14px 0 0', minWidth:0, border:'1px solid #cbd5e1', borderRadius:8, padding:12, background:'#fff'}}>
+ </div>{sideMode!=='automatic'&&g.valid&&<p>Front soffit automatically adjusted to {g.soffitMM.toFixed(1)}mm to keep the fascia heights aligned.</p>}</RoofOptionsPanel>
+ <RoofOptionsPanel title="Glazing Options"><div className="vh-glazing-grid">
+ <fieldset className="vh-glazing-box">
+ <legend>Fixed glazing</legend>
+ <div className="vh-glass-fields">
+  <label>Bay<select value={selectedBay?glassBay:''} onChange={event=>setGlassBay(event.target.value)}>
+   <option value="">{g.valid?'Select a bay':'Enter roof dimensions to select a bay'}</option>
+   {g.facets?.filter(facet=>glass?.candidates.some(bay=>bay.facetId===facet.id)).map(facet=>
+    <optgroup key={facet.id} label={victorianVentFacetLabel(facet.id)}>
+     {glass.candidates.filter(bay=>bay.facetId===facet.id).map(bay=>
+      <option key={bay.bayNumber} value={bay.bayNumber}>B{bay.bayNumber}</option>)}
+    </optgroup>)}
+  </select></label>
+  <label>Glass specification<select value={glassKey} onChange={event=>setGlassKey(event.target.value)}>
+   {fixedGlassOptions.map(option=><option key={option.key} value={option.key}>600 mm · {option.label}</option>)}
+  </select></label>
+ </div>
+ <button type="button" style={ventButtonStyle} disabled={!selectedBay} onClick={()=>{
+  const {facetId,centreMM}=selectedBay;
+  update('victorianHippedFixedGlazing',[...glassUnits,{facetId,centreMM,glassKey}]);
+  setGlassBay('');
+ }}>Add unit</button>
+ {glassUnits.map((unit,index)=>{
+  const opening=glass?.openings.find(item=>item.facetId===unit.facetId&&item.centreMM===unit.centreMM);
+  return <p key={`${unit.facetId}-${unit.centreMM}`}>{opening?`B${opening.bayNumber} · ${opening.finish}`:`Unit ${index+1} · ${victorianVentFacetLabel(unit.facetId)}`}{' '}
+   <button type="button" onClick={()=>update('victorianHippedFixedGlazing',glassUnits.filter((_,i)=>i!==index))}>Remove unit</button>
+  </p>;
+ })}
+ {g.valid&&!glass?.candidates.length&&!glassUnits.length&&<p>No suitable fixed glazing bays are available.</p>}
+ {glazingInvalid&&<p role="alert">{quotation.errors.join(' ')}</p>}
+ {quotation.fixedPricing?.net>0&&<p>Fixed glazing included: £{quotation.fixedPricing.net.toFixed(2)} ex VAT</p>}
+ </fieldset><fieldset className="vh-glazing-box">
  <legend>Roof vents</legend>
  <label style={{display:'block',maxWidth:280}}>Facet
   <select style={ventInputStyle} value={activeVentFacet} onChange={e=>setVentFacet(e.target.value)}>
@@ -107,17 +151,39 @@ export default function VictorianHippedDesignForm({inputs,g,materials,Plan,tools
  {quotation.ventPricing?.count>0&&<p>{quotation.ventPricing.specification}</p>}
  {quotation.ventPricing?.count>0&&!quotation.valid&&<p role="alert">{quotation.errors.join(' ')}</p>}
  {quotation.valid&&quotation.ventPricing?.count>0&&<p>Roof vents: £{quotation.ventPricing.net.toFixed(2)} ex VAT, including slate flashing, one pole and carriage.</p>}
- </fieldset></fieldset>
- <div className="vh-design-grid vh-contact-grid"><label>Delivery postcode<input aria-label="Delivery postcode" value={inputs.deliveryPostcode??''} onChange={e=>update('deliveryPostcode',e.target.value)}/></label><label>Customer Reference<input aria-label="Customer Reference" placeholder="e.g. SMITH" value={inputs.customerReference??''} onChange={e=>update('customerReference',e.target.value)}/></label></div>
+ </fieldset></div></RoofOptionsPanel>
+ <div className="vh-design-grid vh-contact-grid"><label>Delivery postcode<input aria-label="Delivery postcode" placeholder="Required" aria-required={!!tradeCustomer} value={inputs.deliveryPostcode??''} onChange={e=>update('deliveryPostcode',e.target.value)}/></label><label>Customer Reference<input aria-label="Customer Reference" placeholder="e.g. SMITH" value={inputs.customerReference??''} onChange={e=>update('customerReference',e.target.value)}/></label></div>
  {!tradeCustomer&&<label className="vh-customer">Customer <CustomerPicker customers={customers} value={inputs.selectedCustomerId??'retail'} onChange={e=>{const c=customers.find(row=>String(row.id)===e.target.value);onChange(old=>({...old,selectedCustomerId:e.target.value,customerName:c?.name||'Retail'}));}}/></label>}
- <p className="vh-pricing-note">Quote calculates delivery from the postcode and displays your price below. Save Quote keeps the complete design, including measured facets and manual rafter positions.</p></div>
- <div className="vh-design-buttons"><button type="button" disabled={busy||!g.valid||(quotation.ventPricing&&!quotation.valid)} onClick={quote}>{busy?'Calculating…':'Quote'}</button><button type="button" disabled={busy||!quotation.ready} onClick={()=>save(false)}>{currentRecord?'Update Quote':'Save Quote'}</button><button type="button" disabled={busy} onClick={reset}>Reset</button></div>
+ </div>
+ <div className="vh-design-buttons"><button type="button" disabled={busy||!g.valid||(quotation.ventPricing&&!quotation.valid)||glazingInvalid} onClick={quote}>{busy?'Calculating…':'Quote'}</button><button type="button" disabled={busy||!quotation.ready} onClick={()=>save(false)}>{currentRecord?'Update Quote':'Save Quote'}</button><button type="button" disabled={busy} onClick={reset}>Reset</button></div>
  {currentRecord&&<p><button type="button" disabled={busy||!quotation.ready} onClick={()=>save(true)}>Save as New Quote</button>{' '}<button type="button" disabled={busy} onClick={newQuote}>New Quote</button></p>}
  </fieldset>
- {sideMode==='none'&&g.valid&&<p>No soffit requested. The compulsory fascia lip remains; front projection {g.soffitMM.toFixed(1)}mm is resolved to align the fascia.</p>}
  {message&&<p role="status">{message}</p>}
  </section>
  <fieldset disabled={busy} style={{border:0,padding:0,margin:0,minWidth:0}}>{tools}</fieldset>
- {inputs.quoteDisplayed&&g.valid&&<GableQuoteResults inputs={inputs} geometry={g} materials={materials} customers={tradeCustomer?[tradeCustomer]:customers} quotationBuilder={buildVictorianHippedQuotation} Plan={Plan} onMoveVent={onMoveVent} outletText="one outlet"/>}
- <style>{`.vh-design-card{border:1px solid #d1d5db;border-radius:12px;padding:12px;margin:12px 0}.vh-edit-bar{display:block;width:100%;padding:10px 14px;margin-bottom:12px;border:1px solid #0f766e;border-radius:10px;background:#0f766e;color:white;font-weight:600;cursor:pointer}.vh-design-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}.vh-design-card label{font-size:13px;min-width:0}.vh-design-card input,.vh-design-card select{display:block;box-sizing:border-box;width:100%;height:34px;padding:5px 8px;font:13px Arial,sans-serif;border:1px solid #cbd5e1;border-radius:8px;background:white;margin-top:3px}.vh-hip-config{min-width:0;background:#f8fafc;border:1px solid #d1d5db;border-radius:8px;margin:18px 0 12px;padding:12px}.vh-hip-config legend{font-weight:700;padding:0 4px}.vh-hip-config p{font-size:12px;margin:0 0 10px}.vh-hip-grid{grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:12px}.vh-soffit-controls{border-top:1px solid #d1d5db;padding-top:12px}.vh-contact-grid{grid-template-columns:repeat(5,minmax(0,1fr));margin-bottom:12px}.vh-customer{display:flex;align-items:center;gap:10px}.vh-customer select{width:auto;max-width:100%;margin:0}.vh-pricing-note{font-size:12px;color:#64748b}.vh-design-buttons{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.vh-design-buttons button{padding:9px;border:0;border-radius:8px;color:white;background:#008dc2;font-weight:700}.vh-design-buttons button:nth-child(2){background:#10b981}.vh-design-buttons button:last-child{background:#64748b}.vh-design-buttons button:disabled{opacity:.55;cursor:not-allowed}@media(max-width:700px){.vh-design-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:380px){.vh-design-grid{grid-template-columns:1fr}}@media print{.vh-design-card{display:none}}`}</style></>;
+ {inputs.quoteDisplayed&&g.valid&&<GableQuoteResults inputs={inputs} geometry={g} materials={materials} customers={tradeCustomer?[tradeCustomer]:customers} quotationBuilder={buildVictorianHippedQuotation} Plan={Plan} onMoveVent={onMoveVent} onMoveFixedGlazing={onMoveFixedGlazing} outletText="one outlet"/>}
+ <style>{`
+ .vh-design-card{border:1px solid #e5e7eb;border-radius:12px;padding:12px;margin:12px 0;background:#fff}
+ .vh-design-card fieldset{min-width:0}
+ .vh-edit-bar{display:block;width:100%;padding:10px 14px;margin-bottom:12px;border:1px solid #0f766e;border-radius:10px;background:#0f766e;color:white;font-weight:600;cursor:pointer}
+ .vh-design-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+ .vh-design-card label{font-size:13px;min-width:0}
+ .vh-design-card input,.vh-design-card select{display:block;box-sizing:border-box;width:100%;height:34px;padding:5px 8px;font:inherit;border:1px solid #cbd5e1;border-radius:8px;background:white;margin-top:3px}
+ .vh-design-card input[type=checkbox],.vh-design-card input[type=radio]{display:inline-block;width:auto;height:auto;margin:0 4px 0 0}
+ .vh-hip-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .vh-glazing-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ .vh-glazing-box{margin:0;border:1px solid #d1d5db;border-radius:8px;padding:10px;background:#fff}
+ .vh-glass-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:10px}
+ .vh-contact-grid{grid-template-columns:repeat(2,minmax(0,1fr));margin:14px 0}
+ .vh-customer{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+ .vh-customer select{width:auto;max-width:100%;margin:0}
+ .vh-design-buttons{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+ .vh-design-buttons button{padding:9px;border:0;border-radius:8px;color:white;background:#008dc2;font-weight:700}
+ .vh-design-buttons button:nth-child(2){background:#10b981}
+ .vh-design-buttons button:last-child{background:#64748b}
+ .vh-design-card button:disabled{opacity:.55;cursor:not-allowed}
+ @media(max-width:700px){.vh-design-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.vh-glazing-grid{grid-template-columns:1fr}}
+ @media(max-width:380px){.vh-design-grid:not(.vh-contact-grid),.vh-glass-fields{grid-template-columns:1fr}}
+ @media print{.vh-design-card{display:none}}
+ `}</style></>;
 }

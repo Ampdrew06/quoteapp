@@ -1,3 +1,4 @@
+import {resolveVictorianHippedFixedFacet,victorianHippedGlassSurfaces} from './victorianHippedFixedGlazing';
 import {resolveVictorianHippedFacetVents} from './victorianHippedVentLayout';
 import {automaticSupportCentres} from './automaticSupportSpacing';
 import {buildDefaultFrontRafterLayout} from '../Manufacturing/rafterLayoutBuilder';
@@ -9,8 +10,10 @@ const distance=(a,b)=>Math.hypot(a.xMM-b.xMM,a.yMM-b.yMM);
 
 // All lengths here are between internal plan datums, without timber cuts,
 // terminal deductions, eaves extensions or spar-hook adjustments.
-export function buildVictorianHippedRafterLayout({geometry:g,positionsByFacet={},alignmentByFacet={},ventsByFacet={},ventCentres={},materials={}}) {
+export function buildVictorianHippedRafterLayout({geometry:g,positionsByFacet={},alignmentByFacet={},ventsByFacet={},ventCentres={},fixedGlazing=[],materials={}}) {
  const errors=[],members=[],facets=[],ventOpenings=[],unplacedVents=[];
+ const surface=victorianHippedGlassSurfaces(g);
+ const glass={openings:[],candidates:[],bays:[],errors:[]};
  const spacing=Number(materials.rafter_spacing_mm??665),first=Number(materials.rafter_first_center_mm??690);
  if(!Number.isFinite(spacing)||!Number.isFinite(first)||!(spacing>0&&first>0))return {valid:false,errors:['Positive rafter spacing and first centre are required.'],members:[],facets:[]};
  const hitBoundary=(f,end)=>{
@@ -35,15 +38,29 @@ export function buildVictorianHippedRafterLayout({geometry:g,positionsByFacet={}
   }else if(f.id==='F3'){
    const left=(g.bosses.find(b=>b.id==='BL')?.xMM??f.start.xMM)-f.start.xMM,right=(g.bosses.find(b=>b.id==='BR')?.xMM??f.end.xMM)-f.start.xMM;
    positions=buildDefaultFrontRafterLayout({widthMM:f.internalLengthMM,leftBossXMM:left,rightBossXMM:right,hasLeftHip:left>0&&left<f.internalLengthMM,hasRightHip:right>0&&right<f.internalLengthMM,spacingMM:spacing}).allRafters.map(r=>r.centreMM);
+   // Retain the hip-side jacks and the boss centres. If the opposing
+   // set-outs added extra members in the middle, re-space that span only.
+   if(left>72&&right>left&&right<f.internalLengthMM-72){
+    const span=right-left;
+    const gaps=Math.max(1,Math.ceil((span-1e-7)/spacing));
+    const inside=positions.filter(p=>p>left+1e-7&&p<right-1e-7);
+    if(inside.length>gaps-1){
+     const evenlySpaced=Array.from({length:gaps-1},(_,index)=>left+span*(index+1)/gaps);
+     positions=[...positions.filter(p=>p<=left+1e-7||p>=right-1e-7),...evenlySpaced].sort((a,b)=>a-b);
+    }
+   }
   }else positions=automaticSupportCentres({startMM:24,endMM:f.internalLengthMM-24,firstCentreMM:24+spacing,spacingMM:spacing}).slice(1,-1);
 
   if(!manual)positions=positions.filter(p=>p>72&&p<f.internalLengthMM-72);
   const fan=(f.id==='F2'||f.id==='F4')&&alignment!=='perpendicular'&&f.internalLengthMM<=2*VICTORIAN_MAX_SPACING_MM+1e-7&&positions.some(p=>Math.abs(p-f.internalLengthMM/2)<0.01);
   const protectedCentres=f.id==='F3'?g.bosses.map(boss=>boss.xMM-f.start.xMM)
-   .filter(p=>p>72&&p<f.internalLengthMM-72):[];
+   .filter(p=>p>72&&p<f.internalLengthMM-72&&(!manual||positions.some(centre=>Math.abs(centre-p)<0.01))):[];
   const vents=resolveVictorianHippedFacetVents({facet:f,quantities:ventsByFacet[f.id],
    centres:ventCentres,positions,spacing,protectedCentres,hitBoundary,fan});
-  positions=vents.positions;
+  const fitted=resolveVictorianHippedFixedFacet({facet:f,positions:vents.positions,vents:vents.openings,
+   selected:fixedGlazing.filter(unit=>unit.facetId===f.id),protectedCentres,fan,spacing,manual,surface,firstBay:glass.bays.length+1});
+  for(const key of Object.keys(glass))glass[key].push(...fitted[key]);
+  positions=fitted.positions;
   ventOpenings.push(...vents.openings.map(vent=>({...vent,facetId:f.id})));
   if(vents.unplaced)unplacedVents.push({facetId:f.id,count:vents.unplaced});
   const resolved=resolveLeanToRafterLayout({widthMM:f.internalLengthMM,positions,boundaryStartMM:24,boundaryEndMM:f.internalLengthMM-24});
@@ -66,8 +83,9 @@ export function buildVictorianHippedRafterLayout({geometry:g,positionsByFacet={}
    if(!(planLengthMM>0&&startHeightMM>0)||startHeightMM>g.riseMM+1e-5){errors.push(`${f.label}: invalid support height at ${positionMM}mm.`);return;}
    members.push(member);facetMembers.push(member);
   });
-  facets.push({lockedVentCentresMM:vents.locked??[],facetId:f.id,label:f.label,alignment,manual,positionsMM:resolved.interiorMM,gapsMM:resolved.gapsMM,members:facetMembers,counts:{bossRafters:facetMembers.filter(r=>r.role==='boss-rafter').length,rafters:facetMembers.filter(r=>r.role==='rafter').length,jacks:facetMembers.filter(r=>r.role==='jack').length}});
+  facets.push({lockedVentCentresMM:[...(vents.locked??[]),...fitted.openings.flatMap(unit=>[unit.left,unit.right])],facetId:f.id,label:f.label,alignment,manual,positionsMM:resolved.interiorMM,gapsMM:resolved.gapsMM,members:facetMembers,counts:{bossRafters:facetMembers.filter(r=>r.role==='boss-rafter').length,rafters:facetMembers.filter(r=>r.role==='rafter').length,jacks:facetMembers.filter(r=>r.role==='jack').length}});
  }
+ if(fixedGlazing.some(unit=>!g.facets.some(f=>f.id===unit.facetId)))glass.errors.push('Remove fixed glazing from unavailable facets.');
  members.forEach((r,i)=>{r.reference=`R${i+1}`;});
- return {valid:errors.length===0,errors,members,facets,ventOpenings,unplacedVents,counts:{bossRafters:members.filter(r=>r.role==='boss-rafter').length,rafters:members.filter(r=>r.role==='rafter').length,jacks:members.filter(r=>r.role==='jack').length,total:members.length},sideFirstCentreMM:first,spacingMM:spacing,frontFacetMaxSpacingMM:VICTORIAN_MAX_SPACING_MM};
+ return {valid:errors.length===0,errors,members,facets,ventOpenings,unplacedVents,glass,counts:{bossRafters:members.filter(r=>r.role==='boss-rafter').length,rafters:members.filter(r=>r.role==='rafter').length,jacks:members.filter(r=>r.role==='jack').length,total:members.length},sideFirstCentreMM:first,spacingMM:spacing,frontFacetMaxSpacingMM:VICTORIAN_MAX_SPACING_MM};
 }

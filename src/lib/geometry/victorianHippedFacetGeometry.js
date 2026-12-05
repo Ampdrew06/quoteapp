@@ -48,6 +48,10 @@ export function resolveVictorianHippedFacetGeometry({widthMM:w,projectionMM:p,co
   const length=active?Math.hypot(x,y):0,bearing=active?deg(Math.atan2(y,x)):0;
   return {active,widthRunMM:x,projectionRunMM:y,sideLengthMM:p-y,chamferLengthMM:length,sideCornerDeg:active?90+bearing:null,frontCornerDeg:active?180-bearing:null,suppliedChamferMM:supplied[side]??null,residualMM:mode==='lengths'&&active?length-supplied[side]:0};};
  const leftResult=result('left'),rightResult=result('right');
- if(mode==='lengths'&&[leftResult,rightResult].some(r=>r.active&&Math.abs(r.residualMM)>toleranceMM+1e-7))return fail(`The supplied facet lengths cannot close within ${toleranceMM}mm tolerance. Check the measurements or deliberately revise the tolerance.`);
- return {valid:true,errors:[],mode,left:leftResult,right:rightResult,frontLengthMM:w-lx-rx,closureAdjustmentMM,toleranceMM};
+ const requiredToleranceMM=Math.max(Math.abs(leftResult.residualMM),Math.abs(rightResult.residualMM));
+ const details={mode,left:leftResult,right:rightResult,frontLengthMM:w-lx-rx,closureAdjustmentMM,toleranceMM,requiredToleranceMM};
+ if(mode==='lengths'&&requiredToleranceMM>toleranceMM+1e-7){
+  return {...details,...fail(`The measured outline needs at least ${(Math.ceil(requiredToleranceMM*100)/100).toFixed(2)} mm tolerance per chamfer. The current tolerance is ${toleranceMM} mm.`)};
+ }
+ return {valid:true,errors:[],...details};
 }

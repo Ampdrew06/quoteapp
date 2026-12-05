@@ -1,3 +1,6 @@
+import {resolveVictorianHippedFinishes} from '../victorianHippedFinishes';
+import {priceVictorianHippedFixedGlazing} from './victorianHippedFixedGlazingPricing';
+import {fixedGlazingCustomerNote} from '../geometry/leanToFixedGlazing';
 import {buildGableQuotation,buildGableQuoteRecord} from './gableQuotation';
 import {buildVictorianHippedSummaryMaterialsModel} from './victorianHippedSummaryMaterialsModel';
 import {addRoofVentPricing,calculateRoofVentPricing} from './roofVentPricing';
@@ -34,16 +37,21 @@ export function buildVictorianHippedQuotation(args) {
  }
  const ventPricing = calculateRoofVentPricing(quantities, args.materials, 15, args.inputs.customerSuppliesVents);
  ventPricing.specification = specifications.join('; ');
+ const glass=quotation.model.audits.geometry.rafterLayout.glass;
+ const fixedPricing=priceVictorianHippedFixedGlazing(glass,args.materials??{},args.inputs?.fasciaColour);
+ if(fixedPricing?.error)errors.push(fixedPricing.error);
+ if(quotation.model.audits.geometry.rafterLayout.unplacedVents?.length)errors.push('Some roof vents do not fit the selected facets.');
  if (errors.length || ventPricing.error) {
-  return {...quotation, valid:false, ready:false, ventPricing, errors:errors.length ? errors : [ventPricing.error]};
+  return {...quotation, valid:false, ready:false, ventPricing, fixedPricing, errors:errors.length ? errors : [ventPricing.error]};
  }
- return {...quotation, ventPricing, pricing:addRoofVentPricing(quotation.pricing, ventPricing)};
+ return {...quotation, ventPricing, fixedPricing,
+  pricing:addRoofVentPricing(addRoofVentPricing(quotation.pricing,ventPricing),fixedPricing??{})};
 }
 
 // Store design data, not rendered CAD: existing quotes use future book layouts.
 export function buildVictorianHippedQuoteRecord(args){
  const record=buildGableQuoteRecord({...args,family:'victorian-hipped'});
- record.inputs_json=JSON.parse(JSON.stringify({...record.inputs_json,designFormVersion:args.inputs.designFormVersion??224,quoteDisplayed:true}));
+ record.inputs_json=JSON.parse(JSON.stringify({...record.inputs_json,...resolveVictorianHippedFinishes(args.inputs),designFormVersion:args.inputs.designFormVersion??224,quoteDisplayed:true}));
  const vents = args.quotation.ventPricing;
  if (vents?.count) {
   record.inputs_json.roofWindowVents = vents.count;
@@ -53,6 +61,12 @@ export function buildVictorianHippedQuoteRecord(args){
  } else {
   delete record.inputs_json.roofWindowVents;
   delete record.inputs_json.ventSpec;
+ }
+ const fixed=args.quotation.fixedPricing;
+ if(fixed){
+  record.pricing_json.fixedGlazing=fixed;
+  record.pricing_json.fixedGlazingNote=args.quotation.model.audits.geometry.rafterLayout.glass.openings.map(fixedGlazingCustomerNote).join(' ');
+  record.pricing_json.materialSections={...record.pricing_json.materialSections,glazing:(vents?.cost??0)+fixed.cost};
  }
  record.materials_snapshot_json=JSON.parse(JSON.stringify(args.materials));
  record.pricing_json.summary.installedWeightKg=args.quotation.model.knownSuppliedWeightKg+(args.quotation.model.audits.misc.plasterboard?.weightKg||0);

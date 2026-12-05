@@ -1,3 +1,4 @@
+import {resolveHippedFixedGlazing} from './hippedLeanToFixedGlazing';
 import {buildHippedLeanToVentLayout} from './hippedLeanToVentLayout';
 import {automaticSupportCentres} from './automaticSupportSpacing';
 import {applyHippedFrontRafterPositions,validateHippedRafterPositions} from './hippedRafterLayout';
@@ -34,7 +35,24 @@ const SPAR_HOOK_TO_WALLPLATE_FACE_MM = 156;
 
   
 
-export function calculateHippedLeanToGeometry({
+export function calculateHippedLeanToGeometry(inputs) {
+  const finish = geometry => ({...geometry,sideVentFixedGlazing:inputs.hippedLeanToFixedGlazing});
+  let base = finish(calculateGeometry(inputs));
+  const ventPositions = buildHippedLeanToVentLayout(base,inputs.hippedVentQuantities).sidePositionsMM;
+  if (Object.keys(ventPositions).length) {
+    base = finish(calculateGeometry({...inputs,glazingRafterPositionsMM:ventPositions}));
+  }
+  if (!inputs.hippedLeanToFixedGlazing?.length) return base;
+  const design = resolveHippedFixedGlazing(base, inputs);
+  if (design.error) return {...base, fixedGlazing: design};
+  const geometry = Object.keys(design.positions).length
+    ? finish(calculateGeometry({...inputs,glazingRafterPositionsMM:{...ventPositions,...design.positions}}))
+    : base;
+  return {...geometry, fixedGlazing: resolveHippedFixedGlazing(base, inputs, geometry)};
+}
+
+function calculateGeometry({
+  glazingRafterPositionsMM = {},
   widthMM,
   hippedRafterPositionsMM = null,
   hippedVentQuantities = null,
@@ -641,9 +659,9 @@ const ventFrontPositions=hippedVentQuantities?.front?buildHippedLeanToVentLayout
  widthMM:width,projectionMM:projection,frontPitchDeg:Number(pitchDeg),hasLeftHip,hasRightHip,
  resolvedLeftHipWidthMM,resolvedRightHipWidthMM,frontRafterLayoutV2:ventBaseFrontRafterLayout,ventFrontManuallyEdited,bossArrangement,
 },hippedVentQuantities).frontPositionsMM:null;
-const frontRafterLayoutV2=applyHippedFrontRafterPositions(ventBaseFrontRafterLayout,ventFrontPositions,frontContext);
+const frontRafterLayoutV2=applyHippedFrontRafterPositions(ventBaseFrontRafterLayout,glazingRafterPositionsMM.front??ventFrontPositions,frontContext);
 
-if((hippedRafterPositionsMM?.front!=null||ventFrontPositions)&&manualRafterLayout.valid){
+if((hippedRafterPositionsMM?.front!=null||ventFrontPositions||glazingRafterPositionsMM.front)&&manualRafterLayout.valid){
  sparHookQty=2*((hasLeftHip?1:0)+(hasRightHip?1:0)+frontRafterLayoutV2.bossRafterCount);
 }
 
@@ -985,7 +1003,6 @@ const SIDE_RAFTER_SPACING_MM = 665;
 // Temporary manufacturing rule — review after workshop testing.
 
 
-const sideVentBaseLayouts={};
 const buildSideRingBeamLayout = ({
   exists,
   internalLengthMM,
@@ -1029,22 +1046,18 @@ const buildSideRingBeamLayout = ({
   const intermediateJackRafters = [];
 
   const automaticCentres=automaticSupportCentres({startMM:halfSlotMM,endMM:lengthMM-halfSlotMM,firstCentreMM:SIDE_FIRST_RAFTER_CENTRE_MM,spacingMM:SIDE_RAFTER_SPACING_MM});
+  for(const centreMM of automaticCentres.slice(1,-1))intermediateJackRafters.push({type:'side-jack',centreMM,leftMM:centreMM-halfSlotMM,rightMM:centreMM+halfSlotMM,clearGapToHipSeatMM:lengthMM-slotWidthMM-centreMM-halfSlotMM});
 
-  const edited=hippedRafterPositionsMM?.[side];
-  const resolved=edited==null?null:validateHippedRafterPositions({positions:edited,widthMM:lengthMM});
-  const manual=Boolean(resolved?.valid);
-  const basePositions=manual?resolved.interiorMM:automaticCentres.slice(1,-1);
-  sideVentBaseLayouts[side]={manual,layout:{spacingMM:SIDE_RAFTER_SPACING_MM,
-    allRafters:basePositions.map(centreMM=>({centreMM}))}};
-  const ventPositions=hippedVentQuantities?.[side]?buildHippedLeanToVentLayout({
-    widthMM:width,projectionMM:projection,hasLeftHip,hasRightHip,resolvedLeftHipWidthMM,resolvedRightHipWidthMM,
-    leftSidePitchDeg,rightSidePitchDeg,sideVentBaseLayouts,
-  },{[side]:hippedVentQuantities[side]}).sidePositionsMM[side]:null;
-  const positions=ventPositions??basePositions;
-  intermediateJackRafters.splice(0,intermediateJackRafters.length,...positions.map(centreMM=>({
-    type:'side-jack',centreMM,leftMM:centreMM-halfSlotMM,rightMM:centreMM+halfSlotMM,
-    clearGapToHipSeatMM:lengthMM-slotWidthMM-centreMM-halfSlotMM,
-  })));
+  const edited=glazingRafterPositionsMM[side]??hippedRafterPositionsMM?.[side];
+  if(edited!=null){
+    const resolved=validateHippedRafterPositions({positions:edited,widthMM:lengthMM});
+    if(resolved.valid){
+      intermediateJackRafters.splice(0,intermediateJackRafters.length,...resolved.interiorMM.map(centreMM=>({
+        type:'side-jack',centreMM,leftMM:centreMM-halfSlotMM,rightMM:centreMM+halfSlotMM,
+        clearGapToHipSeatMM:lengthMM-slotWidthMM-centreMM-halfSlotMM,
+      })));
+    }
+  }
 
   // Boundary slot at the front mitred end for the hip.
   const hipSlot = {
@@ -1806,7 +1819,6 @@ resolvedRightBossXMM,
 
 frontRafterLayoutV2,
 ventBaseFrontRafterLayout,
-sideVentBaseLayouts,
 ventFrontManuallyEdited,
 manualRafterLayout,
 

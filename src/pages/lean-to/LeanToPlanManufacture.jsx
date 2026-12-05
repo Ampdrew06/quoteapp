@@ -1,3 +1,4 @@
+import {buildHippedLeanToFixedGlazing} from '../../lib/geometry/hippedLeanToFixedGlazing';
 import {buildLeanToFixedGlazing} from '../../lib/geometry/leanToFixedGlazing';
 import {buildHippedLeanToVentLayout} from '../../lib/geometry/hippedLeanToVentLayout';
 import {manufactureFrontSupply} from '../documents/documentSupplyNotes';
@@ -506,6 +507,8 @@ const hippedGeom = useMemo(
       ? calculateHippedLeanToGeometry({
           hippedRafterPositionsMM:q.hippedRafterPositionsMM,
           hippedVentQuantities:q.hippedVentQuantities,
+          hippedLeanToFixedGlazing:q.hippedLeanToFixedGlazing,
+          eaves_overhang_mm:q.eaves_overhang_mm,
           bossArrangement: q.bossArrangement ?? "offset",
           widthMM: iw,
           projectionMM: ip,
@@ -548,6 +551,8 @@ const hippedGeom = useMemo(
     roofStyleKey,
     q.bossArrangement,
     q.hippedRafterPositionsMM,
+    q.hippedLeanToFixedGlazing,
+    q.eaves_overhang_mm,
     q.hippedVentQuantities,
     iw,
     ip,
@@ -1982,6 +1987,7 @@ const ringBeamManufactureSchedule = useMemo(
   if((editedRafters&&!editedRafters.valid)||hippedGeom?.manualRafterLayout?.valid===false)return <><NavTabs/><p role="alert">{(editedRafters?.errors??hippedGeom?.manualRafterLayout?.errors??[]).join(' ')}</p></>;
   //const roofSizeDisplay = `${round(iw)} × ${round(ip)} mm int / ${round(extWidthMM)} × ${round(extProjectionMM)} mm ext`;
 
+  const hippedFixed=roofStyleKey==='hippedLeanTo'?buildHippedLeanToFixedGlazing(hippedGeom,q,m):null;
   return (
     <div style={{ fontFamily: "Inter, system-ui, Arial", background: "#f9fafb" }}>
       <div className="mb-nav-hide-on-print">
@@ -1992,7 +1998,7 @@ const ringBeamManufactureSchedule = useMemo(
  <section className="pm-page pm-front-page">
  <ManufactureBookFront
   supply={manufactureFrontSupply({...q, summaryPricingState:controls},m,'lean-to')}
-  roof={{customerName:customer,reference:customerRef,style:roofStyleLabel,pitch:`${pitchDeg}°`,frame:`${sft} mm`,tileType:(tileType||'—').toString().replace(/^./,c=>c.toUpperCase()),tileColour,fasciaColour,soffit:soffitDisplay,gutters:gutterDisplay,downpipes:downpipeDisplay,boxGutters:boxGutterDetails,glazing:[ventSpecification,fixedGlazing.opening&&`${fixedGlazing.openings.length} x Fixed ${fixedGlazing.openings.length===1?"Unit":"Units"} ${fixedGlazing.opening.widthMM}mm`,q.glazed_options||q.glazedOptions].filter(Boolean).join(" · "),dimensions:`${iw} × ${ip}mm`,weight:planSummary?`${planSummary.installedWeightKg.toFixed(1)}kg incl. plasterboard`:'—'}}
+  roof={{customerName:customer,reference:customerRef,style:roofStyleLabel,pitch:`${pitchDeg}°`,frame:`${sft} mm`,tileType:(tileType||'—').toString().replace(/^./,c=>c.toUpperCase()),tileColour,fasciaColour,soffit:soffitDisplay,gutters:gutterDisplay,downpipes:downpipeDisplay,boxGutters:boxGutterDetails,glazing:[ventSpecification,hippedFixed?.note,fixedGlazing.opening&&`${fixedGlazing.openings.length} x Fixed ${fixedGlazing.openings.length===1?"Unit":"Units"} ${fixedGlazing.opening.widthMM}mm`,q.glazed_options||q.glazedOptions].filter(Boolean).join(" · "),dimensions:`${iw} × ${ip}mm`,weight:planSummary?`${planSummary.installedWeightKg.toFixed(1)}kg incl. plasterboard`:'—'}}
   job={activeJob}
   details={{job_number:jobDetails.jobNumber,requested_delivery_date:jobDetails.requested_delivery_date,order_notes:jobDetails.notes,delivery_address_json:{deliveryType:jobDetails.deliveryType,deliveryAddress:jobDetails.deliveryAddress,contactName:jobDetails.contactName,contactPhone:jobDetails.contactPhone}}}
   extras={planSummary?Object.values(planSummary.sections).flatMap(section=>section.lines).filter(row=>row.isAddedItem&&row.qty>0&&row.usage!=='factory').map(row=>`${row.qty} ${row.units} ${row.label}`):[]}
@@ -2058,6 +2064,8 @@ const ringBeamManufactureSchedule = useMemo(
       facets={(roofPlan?.facets||[]).map(f=>({id:f.id,label:f.label,pitch:`${Number(f.pitchDeg||0).toFixed(1)}°`,support:f.metadata?.supportDepthMM?`${f.metadata.supportDepthMM} mm ${f.metadata.supportType||''}`:'—',soffit:`${Math.round(f.metadata?.soffitDepthMM??0)} mm`}))}
     >
       {roofPlan&&<RoofPlanDiagram model={roofPlan} mode="manufacture" largePrint
+        fixedGlazingOpenings={hippedFixed?.openings}
+        glazingBays={hippedFixed?.bays}
         roofVentOpenings={buildHippedLeanToVentLayout(hippedGeom,q.hippedVentQuantities).openings}/>}
         {hippedGeom ? (
   <>

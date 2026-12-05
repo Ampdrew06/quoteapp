@@ -107,8 +107,10 @@ export default function RoofIsometric({family,geometry,inputs,tileSurface,roofVe
       }
       const {xMM:left,widthMM,planHeightMM}=fixedGlazingOpening;
       const right=left+widthMM;
+      const bottom=fixedGlazingOpening.frontEdgeRunMM==null?0:minV;
+      const top=fixedGlazingOpening.frontEdgeRunMM==null?planHeightMM:maxV;
       return <polygon key={fixedGlazingOpening.bayNumber} aria-label="Fixed glazed bay"
-       points={poly([f.local(left,0),f.local(right,0),f.local(right,planHeightMM),f.local(left,planHeightMM)])}
+       points={poly([f.local(left,bottom),f.local(right,bottom),f.local(right,top),f.local(left,top)])}
        fill="#9dbed4" stroke="#263746" strokeWidth="1.3"/>;
      })}
      {vents.map(vent=>{

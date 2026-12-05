@@ -1,3 +1,5 @@
+import RoofOptionsPanel from '../../components/RoofOptionsPanel';
+import {fixedGlassOptions} from '../../lib/fixedGlazingOptions';
 import RoofVentOptions from '../../components/RoofVentOptions';
 import {roofVentOptions} from '../../lib/glazingOptions';
 import {roofVentLabel} from '../../lib/Calculations/roofVentPricing';
@@ -9,9 +11,14 @@ import {tileColoursFor} from '../../lib/tileColours';
 import React,{useState} from 'react';
 import GablePricingPanel from './GablePricingPanel';
 const inputStyle={width:'100%',height:34,padding:'5px 8px',fontSize:13,border:'1px solid #d1d5db',borderRadius:8,boxSizing:'border-box'};
-export default function GableDesignForm({inputs,update,materials,customers,admin,onChange,onQuote,onReset,showQuote,validDesign=true}){
+export default function GableDesignForm({inputs,update,materials,customers,admin,onChange,onQuote,onReset,showQuote,geometry,validDesign=true}){
  const shown=resolveGableSoffitInputs(inputs),controlled=['specified','none'].includes(inputs.sideSoffitMode);
  const [quoteInputsExpanded,setQuoteInputsExpanded]=useState(false);
+ const [glassBay,setGlassBay]=useState('');
+ const [glassKey,setGlassKey]=useState(fixedGlassOptions[0].key);
+ const glass=geometry?.fixedGlazing;
+ const units=inputs.gableFixedGlazing??[];
+ const bay=glass?.candidates.find(item=>String(item.bayNumber)===glassBay);
  const [ventSlope,setVentSlope]=useState('');
  const vents = inputs.gableVentQuantities ?? {};
  const selection = vents[ventSlope] ?? {};
@@ -36,7 +43,31 @@ export default function GableDesignForm({inputs,update,materials,customers,admin
  {field(!controlled&&admin&&inputs.separateSideSoffits?'Soffit to Left (mm)':'Soffit to Sides (mm)','leftSoffitMM')}
  {select('Gutter profile','gutterProfile',[['square','Square'],['ogee','Ogee'],['round','Round']])}{select('Gutter colour','gutterColour',['White','Black','Anthracite','Brown'])}
  {field('Pitch (degrees)','pitchDeg')}{field('Max Finished Height (mm)','maxFinishedHeightMM','Optional')}
- <section className="gd-specific"><h2>Gable Configuration</h2><div className="gd-grid">{field('Front Overhang (mm)','frontOverhangMM')}{!controlled&&admin&&inputs.separateSideSoffits&&field('Soffit to Right (mm)','rightSoffitMM')}<SoffitRequirementControl mode={inputs.sideSoffitMode||'automatic'} size={inputs.specifiedSideSoffitMM??''} onModeChange={v=>update('sideSoffitMode',v)} onSizeChange={v=>update('specifiedSideSoffitMM',v)} style={inputStyle}/></div><label style={{display:'flex',gap:8,marginTop:10}}><input type="checkbox" checked={inputs.gableAboveDoorway===true} onChange={e=>update('gableAboveDoorway',e.target.checked)}/> Front Gable is above a doorway</label><p>The stability bar is included above a doorway or when the internal width exceeds 3,800 mm.</p>{!controlled&&inputs.separateSideSoffits&&<p>Saved roof retains its separate left/right soffit sizes.</p>}<fieldset style={{margin:'14px 0 0',minWidth:0,border:'1px solid #d1d5db',borderRadius:8,padding:12,background:'#fff'}}>
+ <section className="gd-specific"><h2>Gable Configuration</h2><div className="gd-grid">{field('Front Overhang (mm)','frontOverhangMM')}{!controlled&&admin&&inputs.separateSideSoffits&&field('Soffit to Right (mm)','rightSoffitMM')}<SoffitRequirementControl mode={inputs.sideSoffitMode||'automatic'} size={inputs.specifiedSideSoffitMM??''} onModeChange={v=>update('sideSoffitMode',v)} onSizeChange={v=>update('specifiedSideSoffitMM',v)} style={inputStyle}/></div><label style={{display:'flex',gap:8,marginTop:10}}><input type="checkbox" checked={inputs.gableAboveDoorway===true} onChange={e=>update('gableAboveDoorway',e.target.checked)}/> Front Gable is above a doorway</label><p>The stability bar is included above a doorway or when the internal width exceeds 3,800 mm.</p>{!controlled&&inputs.separateSideSoffits&&<p>Saved roof retains its separate left/right soffit sizes.</p>}</section>
+ <div style={{gridColumn:'1 / -1'}}><RoofOptionsPanel title="Glazing Options">
+ <div className="gd-grid">
+ <fieldset style={{margin:0,minWidth:0,border:'1px solid #d1d5db',borderRadius:8,padding:12}}>
+  <legend>Fixed glazing</legend>
+  <label>Bay<select style={inputStyle} value={bay?glassBay:''} onChange={e=>setGlassBay(e.target.value)}>
+   <option value="">{geometry?.valid?'Select a bay':'Enter roof dimensions to select a bay'}</option>
+   {slopes.map(([side,label])=><optgroup key={side} label={label}>
+    {glass?.candidates.filter(item=>item.facetId===side).map(item=><option key={item.bayNumber} value={item.bayNumber}>B{item.bayNumber}</option>)}
+   </optgroup>)}
+  </select></label>
+  <label>Glass specification<select style={inputStyle} value={glassKey} onChange={e=>setGlassKey(e.target.value)}>
+   {fixedGlassOptions.map(option=><option key={option.key} value={option.key}>600 mm · {option.label}</option>)}
+  </select></label>
+  <button type="button" disabled={!bay} onClick={()=>{
+   update('gableFixedGlazing',[...units,{facetId:bay.facetId,centreMM:bay.centreMM,glassKey}]);setGlassBay('');
+  }}>Add unit</button>
+  {units.map((unit,index)=>{
+   const fitted=glass?.openings.find(item=>item.facetId===unit.facetId&&item.centreMM===unit.centreMM);
+   return <p key={`${unit.facetId}:${unit.centreMM}`}>{fitted?`B${fitted.bayNumber} · ${fitted.finish}`:`Unit ${index+1}`}{' '}
+    <button type="button" onClick={()=>update('gableFixedGlazing',units.filter((_,i)=>i!==index))}>Remove unit</button></p>;
+  })}
+  {glass?.errors.length>0&&<p role="alert">{glass.errors.join(' ')}</p>}
+ </fieldset>
+ <fieldset style={{margin:0,minWidth:0,border:'1px solid #d1d5db',borderRadius:8,padding:12,background:'#fff'}}>
   <legend>Roof vents</legend>
   <label style={{display:'block',maxWidth:280}}>Slope
    <select value={ventSlope} onChange={e=>setVentSlope(e.target.value)} style={inputStyle}>
@@ -57,7 +88,7 @@ export default function GableDesignForm({inputs,update,materials,customers,admin
    />
   </div>}
   {ventSummary.length>0&&<><p>{ventSummary.join('; ')}</p><p>Exact positions to be confirmed.</p></>}
- </fieldset></section>
+ </fieldset></div></RoofOptionsPanel></div>
  {['deliveryPostcode','customerReference'].map((key,n)=><label key={key}>{n?'Customer Reference':'Delivery postcode (required)'}<input type="text" value={inputs[key]} placeholder={n?'e.g. SMITH':''} onChange={e=>update(key,e.target.value)} style={inputStyle}/></label>)}
  </div>
  {admin&&<div style={{marginTop:12}}><label>Customer <CustomerPicker customers={customers} value={inputs.selectedCustomerId} onChange={e=>update('selectedCustomerId',e.target.value)} style={{marginLeft:10}}/></label></div>}

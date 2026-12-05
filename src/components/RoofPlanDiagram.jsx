@@ -84,7 +84,7 @@ export default function RoofPlanDiagram({
   model,
   mode = "manufacture",
   largePrint = false,
-  roofVentOpenings = [],
+  roofVentOpenings = [], fixedGlazingOpenings = [], glazingBays = [],
 }) {
   if (!model) {
     return null;
@@ -501,6 +501,12 @@ case "ring-beam":
             STRUCTURAL LINES
         ============================================ */}
 
+      {fixedGlazingOpenings.map(unit=><polygon key={unit.bayNumber} aria-label={`Fixed glazing in bay B${unit.bayNumber}`}
+        points={unit.corners.map(([xMM,yMM])=>{const {x,y}=pointToSvg({xMM,yMM});return `${x},${y}`;}).join(' ')} fill="#bfdbfe" stroke="#2563eb" strokeWidth="1.2"/>)}
+      {glazingBays.map(({bayNumber,labelPoint:[xMM,yMM]})=>{
+        const {x,y}=pointToSvg({xMM,yMM});
+        return <text key={bayNumber} x={x} y={y} textAnchor="middle" dominantBaseline="middle" fontSize="11" fill="#1e40af">B{bayNumber}</text>;
+      })}
         {roofVentOpenings.map(vent=>{
           const points=vent.corners.map(([xMM,yMM])=>pointToSvg({xMM,yMM}));
           return <polygon key={vent.id} aria-label="Roof vent opening"

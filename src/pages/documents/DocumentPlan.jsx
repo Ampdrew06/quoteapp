@@ -1,3 +1,4 @@
+import {buildHippedLeanToFixedGlazing} from '../../lib/geometry/hippedLeanToFixedGlazing';
 import {buildDoubleEdwardianMaterialsModel} from '../../lib/Calculations/doubleEdwardianMaterialsModel';
 import {buildCombinationGeometry} from '../../lib/geometry/combinationGeometry';
 import {CombinationPlan} from '../combination/CombinationDesign';
@@ -46,6 +47,10 @@ export function documentPlan(family,inputs,materials,{separateOutlineStrokes=fal
   const geometry=build({inputs,materials});
   return {
    geometry,
+   ...(family==='gable'?{fixedGlazingOpenings:geometry.fixedGlazing?.openings??[]}:{}),
+   ...(family==='victorian-hipped'?{fixedGlazingOpenings:geometry.rafterLayout?.glass?.openings.map(unit=>({
+    ...unit,outline:unit.outline.map(({xMM,yMM})=>({x:xMM,y:yMM})),
+   }))??[]}:{}),
    drawing:geometry.valid?<Plan geometry={geometry} separateOutlineStrokes={separateOutlineStrokes} showSurvey={false}/>:null,
    surveyNotice:geometry.valid && (
     (family==='victorian' && victorianSurveyChanges(geometry).any) ||
@@ -81,7 +86,8 @@ export function documentPlan(family,inputs,materials,{separateOutlineStrokes=fal
  const c=central?buildCentralBossDesign({inputs:{...i,widthMM:iw,projMM:ip,pitchDeg,soffit_mm:soffit},materials:m}):null;
  const externalWidthMM=c?.valid?c.externalWidthMM:geometry.externalWidthMM;
  const roofVentLayout=buildHippedLeanToVentLayout(geometry,i.hippedVentQuantities);
- return {geometry,roofVentLayout,drawing:<PlanDiagramHippedLeanTo {...common} roofVentOpenings={roofVentLayout.openings} separateOutlineStrokes={separateOutlineStrokes} isAdmin bossArrangement={bossArrangement} hippedSides={hippedSides}
+ const {openings:fixedGlazingOpenings,bays:glazingBays}=buildHippedLeanToFixedGlazing(geometry,i);
+ return {geometry,roofVentLayout,fixedGlazingOpenings,drawing:<PlanDiagramHippedLeanTo glazingBays={glazingBays} fixedGlazingOpenings={fixedGlazingOpenings} {...common} roofVentOpenings={roofVentLayout.openings} separateOutlineStrokes={separateOutlineStrokes} isAdmin bossArrangement={bossArrangement} hippedSides={hippedSides}
   leftHipWidth={central?iw/2:geometry.leftPitchDerivedHipWidthMM??Number(i.leftHipWidthMM??1000)}
   rightHipWidth={central?iw/2:geometry.rightPitchDerivedHipWidthMM??Number(i.rightHipWidthMM??1000)}
   frontRafterLayout={geometry.frontRafterLayoutV2} leftSidePitchDeg={central?c?.sidePitchDeg:geometry.leftSidePitchDeg}

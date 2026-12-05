@@ -22,6 +22,7 @@ export function buildVictorianHippedChecklist(model,{groupAssemblies=false}={}){
   sections[section.key==='guttering'?'gutters':section.key]=section.rows.filter(r=>!excludedFromSupply(r)&&r.usage!=='factory'&&r.supplyToSite!==false&&!factory.has(r.key)&&!r.label.startsWith('Factory fascia venting')&&Number(r.orderQty)>0).map(r=>({key:r.key,item:r.label,qty:Number(r.orderQty),units:r.adjustmentUnit||r.units}));
  }
  const loose=timber.rows.filter(r=>['vh_field_laths','vh_chamfer_laths','vh_internal_laths','vh_hip_laths'].includes(r.key));
+ sections.glazing=(timber.geometry.rafterLayout.glass?.openings??[]).map(unit=>({key:`glass-${unit.bayNumber}`,item:`B${unit.bayNumber} · 600 mm fixed glazed unit · ${unit.finish}`,qty:1,units:'Ea'}));
  sections.laths=loose.filter(r=>!excludedFromSupply(r)&&r.qty>0).map(r=>({key:r.key,item:r.label,qty:r.qty,units:'m — cut schedule'}));
  sections.misc.push({key:'plasterboard_guide',item:'Plasterboard 2400×1200mm — NOT SUPPLIED',qty:misc.plasterboard.sheets,units:'Sheets',informational:true});
  return filterChecklistSupplies({valid:true,sections,installedWeightKg:model.knownSuppliedWeightKg+misc.plasterboard.weightKg,weightProvisional:!model.weightComplete,despatchOnly:true},model);

@@ -8,6 +8,7 @@ import {splitOversizedSupportBays} from '../geometry/automaticSupportSpacing';
 // structural restriction. Admin overrides may later
 // deliberately move rafters closer where appropriate.
 const MIN_DEFAULT_RAFTER_CENTRE_SPACING_MM = 300;
+const CENTRE_BAY_TOLERANCE_MM = 5;
 
 // ======================================================
 // DEFAULT FRONT-FACET RAFTER LAYOUT
@@ -185,7 +186,7 @@ export const buildDefaultFrontRafterLayout = ({
      * <300 mm:
      * Remove the cramped pair and insert one centre rafter.
      *
-     * >normal spacing:
+     * More than 5 mm above normal spacing:
      * Insert a centre rafter to split the oversized bay.
      *
      * 300 mm to normal spacing:
@@ -209,7 +210,7 @@ export const buildDefaultFrontRafterLayout = ({
         rightCandidates.shift();
 
         addCentreRafter = true;
-      } else if (middleGapMM > spacing) {
+      } else if (middleGapMM > spacing + CENTRE_BAY_TOLERANCE_MM) {
         addCentreRafter = true;
       }
     } else {
@@ -343,7 +344,13 @@ export const buildDefaultFrontRafterLayout = ({
   }
 
   const fixed=[0,...leftJackRafters.map(r=>r.centreMM),...centreRafters.map(r=>r.centreMM),...rightJackRafters.map(r=>r.centreMM),width];
-  for(const centreMM of splitOversizedSupportBays(fixed,spacing)){
+  const supplementalCentres = fixed.slice(1).flatMap((end, index) => {
+    const start = fixed[index];
+    const betweenBosses = hasLeftHip && hasRightHip && start >= leftBoss && end <= rightBoss;
+    if (betweenBosses && end - start <= spacing + CENTRE_BAY_TOLERANCE_MM) return [];
+    return splitOversizedSupportBays([start,end],spacing).slice(1,-1);
+  });
+  for(const centreMM of supplementalCentres){
     if(centreMM<=0||centreMM>=width||fixed.some(p=>Math.abs(p-centreMM)<1e-7))continue;
     const zone=hasLeftHip&&centreMM<leftBoss?'left-jack':hasRightHip&&centreMM>rightBoss?'right-jack':'centre';
     const row={id:`front-added-${centreMM}`,facet:'front',zone,role:zone==='centre'?'plain':'jack',defaultCentreMM:centreMM,centreMM,isManuallyMoved:false};

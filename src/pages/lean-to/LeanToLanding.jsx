@@ -1,3 +1,5 @@
+import {calculateHippedLeanToFixedGlazing} from '../../lib/Calculations/hippedLeanToFixedGlazingPricing';
+import {fixedGlassOptions} from '../../lib/fixedGlazingOptions';
 import LeanToTradeGlazingOptions from '../../components/LeanToTradeGlazingOptions';
 import LeanToFixedGlazingOptions from '../../components/LeanToFixedGlazingOptions';
 import {buildLeanToFixedGlazing} from '../../lib/geometry/leanToFixedGlazing';
@@ -12,7 +14,6 @@ import { tileColoursFor } from "../../lib/tileColours";
 import CustomerPicker from '../../components/CustomerPicker';
 import FrameThicknessEditor from '../../components/FrameThicknessEditor';
 import {withRoofFrameMaterials} from '../../lib/roofFrameThickness';
-import SoffitRequirementControl from '../../components/SoffitRequirementControl';
 import HippedRafterPositionEditor from '../../components/HippedRafterPositionEditor';
 import RafterPositionEditor from '../../components/RafterPositionEditor';
 import {computeRoofLabour,isSlateCovering,britmetBenchmarkInputs} from '../../lib/Calculations/roofLabourPricing';
@@ -26,6 +27,7 @@ import { readSummaryAddedItems } from "../../lib/Calculations/summaryAddedItems"
 import PlanDiagramHippedLeanTo from "../../components/PlanDiagramHippedLeanTo";
 import { calculateHippedLeanToGeometry } from "../../lib/geometry/hippedLeanToGeometry";
 import HippedLeanToOptions from "../../components/HippedLeanToOptions";
+import RoofOptionsPanel from "../../components/RoofOptionsPanel";
 import { isAdminUser, isTradeUser } from "../../lib/userRole";
 import { getCustomers } from "../../lib/customers";
 import React, { useMemo, useState, useEffect } from "react";
@@ -145,6 +147,10 @@ const grid2Responsive = {
   const [leftSupportDepthMM, setLeftSupportDepthMM] = useState(70);
   const [rightSupportDepthMM, setRightSupportDepthMM] = useState(70);
   const [roofVentOffsetsMM,setRoofVentOffsetsMM]=useState({});
+  const [hippedLeanToFixedGlazing,setHippedFixedGlazing]=useState([]);
+  const [hippedGlassBay,setHippedGlassBay]=useState('');
+  const [hippedGlassMessage,setHippedGlassMessage]=useState('');
+  const [hippedGlassSpec,setHippedGlassSpec]=useState('glazing_fixed_ambi_neutral_12');
   const [hippedVentQuantities,setHippedVentQuantities]=useState({});
   const [leanToFixedGlazing,setLeanToFixedGlazing]=useState(null);
   const [roofVentQuantities,setRoofVentQuantities]=useState({});
@@ -216,6 +222,7 @@ useEffect(() => {
     setLeanToFixedGlazing(stored.leanToFixedGlazing??null);
     setRoofVentQuantities(stored.roofVentQuantities??{});
     setHippedVentQuantities(stored.hippedVentQuantities??{});
+    setHippedFixedGlazing(stored.hippedLeanToFixedGlazing??[]);
     setRoofVentOffsetsMM(stored.roofVentOffsetsMM??{});
     setFrameThicknessMM(Number(stored.frameThicknessMM??stored.side_frame_thickness_mm??70));
     setLeanToRafterPositionsMM(stored.leanToRafterPositionsMM??null);
@@ -460,7 +467,7 @@ window.dispatchEvent(new Event("summary_adjustments_updated"));
 
         // Reset local state (blank/default form)
         setWidth("");setFrameThicknessMM(70);
-        setLeanToRafterPositionsMM(null);setHippedRafterPositionsMM(null);setRoofVentQuantities({});setLeanToFixedGlazing(null);setRoofVentOffsetsMM({});setHippedVentQuantities({});
+        setLeanToRafterPositionsMM(null);setHippedRafterPositionsMM(null);setRoofVentQuantities({});setLeanToFixedGlazing(null);setRoofVentOffsetsMM({});setHippedVentQuantities({});setHippedFixedGlazing([]);setHippedGlassBay('');
         setProj("");
         setPitch(15);
         setLeftWall(false);
@@ -506,7 +513,14 @@ const persist = (patch) => {
   if (hasChanged) clearSummaryAdjustments();
 };
 
-  const [eavesOverhangMM, setEavesOverhang] = useState(150); // soffit depth (front)
+  const [eavesOverhangMM, setEavesOverhang] = useState(150);
+  const [editingCustomSoffit, setEditingCustomSoffit] = useState(false);
+  const frontSoffitMode = editingCustomSoffit ? "custom" :
+    eavesOverhangMM === 0 ? "none" : eavesOverhangMM === 150 ? "automatic" : "custom";
+  const changeFrontSoffit = value => {
+    setEavesOverhang(value === "" ? "" : Number(value));
+    if (value !== "") persist({ soffit_mm: Number(value) });
+  };
   const [leftOverhangMM, setLeftOverhang] = useState("");    // optional side overhangs
   const [rightOverhangMM, setRightOverhang] = useState("");
 const [summaryAdjustmentTick, setSummaryAdjustmentTick] = useState(0);
@@ -597,9 +611,7 @@ useEffect(() => {
 const centralDesignInputs = {roofStyle,bossArrangement,widthMM:num(widthMM),projMM:num(projMM),pitchDeg:num(pitchDeg,15),
   soffit_mm:num(eavesOverhangMM,150),sideSoffitMode,sideSoffitControlSide,specifiedSideSoffitMM};
 const centralDesign = isCentralBoss ? buildCentralBossDesign({inputs:centralDesignInputs,materials:m}) : null;
-const hippedGeom =
-  roofStyle === "hippedLeanTo"
-    ? calculateHippedLeanToGeometry({
+const hippedGeometryInputs = {
         hippedRafterPositionsMM,
         hippedVentQuantities,
         widthMM: num(widthMM),
@@ -644,8 +656,10 @@ requestedRightSidePitchDeg:
         rightWall,
         leftOverhangMM: num(leftOverhangMM, 0),
         rightOverhangMM: num(rightOverhangMM, 0),
-      })
-    : null;
+};
+const hippedGeom = roofStyle === "hippedLeanTo"
+  ? calculateHippedLeanToGeometry({...hippedGeometryInputs,hippedLeanToFixedGlazing})
+  : null;
 
 const leftSidePitchDeg =
   (isCentralBoss ? centralDesign?.sidePitchDeg : hippedGeom?.leftSidePitchDeg) ?? 0;
@@ -801,6 +815,7 @@ const persistInputs = (opts = {}) => {
   leanToFixedGlazing:roofStyle==='leanTo'?leanToFixedGlazing:null,
   roofVentQuantities:roofStyle==='leanTo'?roofVentQuantities:null,
   hippedVentQuantities:roofStyle==='hippedLeanTo'?hippedVentQuantities:null,
+  hippedLeanToFixedGlazing:roofStyle==='hippedLeanTo'?hippedLeanToFixedGlazing:null,
   roofVentOffsetsMM:roofStyle==='leanTo'?roofVentOffsetsMM:null,
   roofWindowVents:ventPricing.count||null,
   ventSpec:ventPricing.specification||null,
@@ -923,7 +938,8 @@ manualFixedGlazingNet,
     String(q.maximumFinishedHeightMM)
   );
 }
-        if (q.soffit_mm != null)            setEavesOverhang(Number(q.soffit_mm));
+        if (q.soffit_mm != null) setEavesOverhang(Number(q.soffit_mm));
+        setEditingCustomSoffit(false);
         if (q.left_overhang_mm != null)     setLeftOverhang(String(q.left_overhang_mm));
         if (q.right_overhang_mm != null)    setRightOverhang(String(q.right_overhang_mm));
 
@@ -1006,6 +1022,14 @@ const ventLayoutInputs={roofStyle,roofVentQuantities,roofVentOffsetsMM,widthMM,p
 const ventLayout=buildLeanToVentLayout(ventLayoutInputs,m);
 const hippedVentLayout=buildHippedLeanToVentLayout(hippedGeom,roofStyle==='hippedLeanTo'?hippedVentQuantities:null);
 const storeHippedVents = quantities => {
+  const design=calculateHippedLeanToGeometry({...hippedGeometryInputs,
+    hippedVentQuantities:quantities,hippedLeanToFixedGlazing}).fixedGlazing;
+  if(design?.error){
+    const message='That vent layout conflicts with a fixed unit.';
+    setHippedGlassMessage(message);
+    return message;
+  }
+  setHippedGlassMessage('');
   setHippedVentQuantities(quantities);
   const stored = JSON.parse(localStorage.getItem('leanToInputs') || '{}');
   localStorage.setItem('leanToInputs', JSON.stringify({ ...stored, hippedVentQuantities: quantities }));
@@ -1016,8 +1040,14 @@ const positionHippedFrontVent = (index, centre) => {
     frontCentresMM: { ...hippedVentQuantities.frontCentresMM, [index]: centre },
   };
   const { errors } = buildHippedLeanToVentLayout(hippedGeom, next);
-  if (!errors.length) storeHippedVents(next);
-  return errors.join(' ');
+  return errors.length ? errors.join(' ') : storeHippedVents(next) ?? '';
+};
+const positionHippedSideVent = (facet,index,centre) => {
+  const centres=hippedVentLayout.openings.filter(vent=>vent.facet===facet)
+    .map((vent,i)=>i===index?centre:vent.centreMM);
+  const next={...hippedVentQuantities,sideCentresMM:{...hippedVentQuantities.sideCentresMM,[facet]:centres}};
+  const {errors}=buildHippedLeanToVentLayout(hippedGeom,next);
+  if(!errors.length)storeHippedVents(next);
 };
 const proposedVentCentre=(id,centre)=>{
   const {rafters,...settings}=roofVentOffsetsMM;
@@ -1047,6 +1077,7 @@ const totalsInput = useMemo(
     frameThicknessMM,side_frame_thickness_mm:frameThicknessMM,frame_on_mm:frameThicknessMM,
     roofVentQuantities,
     hippedVentQuantities,
+    hippedLeanToFixedGlazing,
     roofVentOffsetsMM,
     leanToRafterPositionsMM,
   hippedRafterPositionsMM,
@@ -1095,7 +1126,7 @@ const totalsInput = useMemo(
     gutterOutlet,
     gutterColor,
   }),
-  [frameThicknessMM, leanToFixedGlazing, roofVentQuantities, roofVentOffsetsMM, hippedVentQuantities,
+  [frameThicknessMM, hippedLeanToFixedGlazing, leanToFixedGlazing, roofVentQuantities, roofVentOffsetsMM, hippedVentQuantities,
     leanToRafterPositionsMM,
   hippedRafterPositionsMM,
     roofStyle,
@@ -1169,8 +1200,8 @@ const leanToManufactureGeom = useMemo(
 
 const fixedGlazing=roofStyle==='leanTo'?buildLeanToFixedGlazing({
  inputs:{widthMM,projMM,leanToRafterPositionsMM,leanToFixedGlazing},materials:m,geometry:leanToManufactureGeom,vents:ventLayout,
-}):{};
-const fixedGlazingPricing = calculateLeanToFixedGlazing(
+}):summaryMaterials.hippedFixedGlazing??{};
+const fixedGlazingPricing = roofStyle==='hippedLeanTo'?calculateHippedLeanToFixedGlazing(fixedGlazing,m,savedSummaryInputs.manualFixedGlazingNet,plasticsColor):calculateLeanToFixedGlazing(
   fixedGlazing, leanToManufactureGeom, m, savedSummaryInputs.manualFixedGlazingNet, plasticsColor
 );
 const pricing = useMemo(() => {
@@ -1655,7 +1686,7 @@ setQuoteInputsExpanded(false);
     clearActiveDesignRecord();
     // clear UI
     setWidth("");setFrameThicknessMM(70);
-        setLeanToRafterPositionsMM(null);setHippedRafterPositionsMM(null);setRoofVentQuantities({});setLeanToFixedGlazing(null);setRoofVentOffsetsMM({});setHippedVentQuantities({});
+        setLeanToRafterPositionsMM(null);setHippedRafterPositionsMM(null);setRoofVentQuantities({});setLeanToFixedGlazing(null);setRoofVentOffsetsMM({});setHippedVentQuantities({});setHippedFixedGlazing([]);setHippedGlassBay('');
     setProj("");
     setPitch(15);
     setLeftWall(false);
@@ -1680,6 +1711,7 @@ setQuoteInputsExpanded(false);
     setSideSoffitControlSide("left");
     setSpecifiedSideSoffitMM("");
     setEavesOverhang(150);
+    setEditingCustomSoffit(false);
     setLeftOverhang("");
     setRightOverhang("");
 
@@ -1740,6 +1772,7 @@ if (!isAdmin && !manualReference) {
   leanToFixedGlazing:roofStyle==='leanTo'?leanToFixedGlazing:null,
   roofVentQuantities:roofStyle==='leanTo'?roofVentQuantities:null,
   hippedVentQuantities:roofStyle==='hippedLeanTo'?hippedVentQuantities:null,
+  hippedLeanToFixedGlazing:roofStyle==='hippedLeanTo'?hippedLeanToFixedGlazing:null,
   roofVentOffsetsMM:roofStyle==='leanTo'?roofVentOffsetsMM:null,
   roofWindowVents:ventPricing.count||null,
   ventSpec:ventPricing.specification||null,
@@ -1923,10 +1956,93 @@ const displayExtProjectionMM =
     ? hippedGeom.externalProjectionMM
     : extProjectionMM;
 
+const hippedBayKey = bay => `${bay.facetId}:${bay.centreMM}`;
+const selectedHippedBay = fixedGlazing.candidates?.find(bay=>hippedBayKey(bay)===hippedGlassBay);
+const updateHippedGlass = next => {
+  setHippedGlassMessage('');
+  setHippedFixedGlazing(next);
+  persist({hippedLeanToFixedGlazing:next});
+  setHippedGlassBay('');
+};
+const moveHippedGlass = (unit,direction) => {
+  const index=hippedLeanToFixedGlazing.findIndex(row=>(row.facetId??'front')===unit.facetId&&row.centreMM===unit.centreMM);
+  if(index<0)return;
+  const edge=direction>0?unit.rightSupportMM:unit.leftSupportMM;
+  const locks=unit.facetId==='front'?[hippedGeom.frontRafterLayoutV2.leftBossXMM,hippedGeom.frontRafterLayoutV2.rightBossXMM]:[];
+  const lock=locks.find(u=>direction*(u-edge)>=-0.01&&direction*(u-edge)<=99);
+  const limit=(unit.facetId==='front'?hippedGeom.widthMM:hippedGeom.projectionMM)/2;
+  const stepped=unit.centreMM+50*direction;
+  const centreMM=Number.isFinite(lock)
+    ? lock+direction*(Math.abs(lock-edge)<0.01?332.5:-332.5)
+    :
+    (unit.centreMM-limit)*(stepped-limit)<0?limit:stepped;
+  const next=hippedLeanToFixedGlazing.map((row,i)=>i===index?{...row,centreMM}:row);
+  const design=calculateHippedLeanToGeometry({...hippedGeometryInputs,hippedLeanToFixedGlazing:next}).fixedGlazing;
+  if(design?.error)setHippedGlassMessage('The unit cannot move farther in that direction.');
+  else updateHippedGlass(next);
+};
+const deliveryFields = (
+  <>
+<label>Delivery postcode
+  <input
+    type="text"
+    value={deliveryPostcode}
+    placeholder="Required"
+    aria-required="true"
+    onChange={(e) => {
+  const v = e.target.value.toUpperCase();
+
+  setDeliveryPostcode(v);
+
+  persist({
+    deliveryPostcode: v,
+  });
+}}
+    onBlur={lookupDeliveryDistance}
+onKeyDown={(e) => {
+  if (e.key === "Enter") {
+    lookupDeliveryDistance();
+  }
+}}
+    style={{ ...inputStyle, ...(missingPostcode && quoteError ? requiredInputStyle : {}) }}
+  />
+  {deliveryLoading && (
+    <div style={{ color: "#6b7280", fontSize: 12, marginTop: 4 }}>
+      Checking delivery distance...
+    </div>
+  )}
+  
+  {deliveryError && (
+    <div style={{ color: "#b91c1c", fontSize: 12, marginTop: 4 }}>
+      {deliveryError}
+    </div>
+  )}
+</label>
+{/* Save with reference */}
+            <label>
+  Customer Reference
+  <input
+    type="text"
+    value={quoteRef}
+    onChange={(e) => {
+  const v = e.target.value;
+  setQuoteRef(v);
+  persist({ quoteRef: v });
+}}
+    placeholder="e.g. SMITH"
+    style={inputStyle}
+  />
+</label>
+  </>
+);
 const designPlan = roofStyle === "hippedLeanTo" ? (
   <PlanDiagramHippedLeanTo
+  fixedGlazingOpenings={fixedGlazing.openings}
+  glazingBays={fixedGlazing.bays}
+  onMoveFixedGlazing={moveHippedGlass}
   roofVentOpenings={hippedVentLayout.openings}
   onMoveFrontVent={positionHippedFrontVent}
+  onMoveSideVent={positionHippedSideVent}
   isAdmin={isAdmin}
   bossArrangement={bossArrangement}
   iw={num(widthMM)}
@@ -1973,7 +2089,7 @@ frontRafterLayout={
 />
 ) : leanToPlan;
 const hasVentPreview = roofStyle === "hippedLeanTo"
-  ? hippedDesignErrors.length === 0 && hippedVentLayout.openings.length > 0
+  ? hippedDesignErrors.length === 0 && (hippedVentLayout.openings.length > 0 || fixedGlazing.openings?.length > 0)
   : roofStyle === "leanTo" && (ventLayout.openings.length > 0||!!fixedGlazing.opening);
     
   return (
@@ -2105,31 +2221,36 @@ const hasVentPreview = roofStyle === "hippedLeanTo"
                 </div>
               )}
             </label>
-            <label>Soffit to Front (mm)
-  <input
-    type="number"
-    disabled={roofStyle==="hippedLeanTo"&&sideSoffitMode!=="automatic"}
-    value={roofStyle==="hippedLeanTo"&&sideSoffitMode!=="automatic"?Number(hippedGeom?.effectiveFrontSoffitMM??eavesOverhangMM).toFixed(1):eavesOverhangMM}
-onChange={(e) => {
-  const v = e.target.value;
-
-  // Allow empty input
-  if (v === "") {
-    setEavesOverhang("");
-    return;
-  }
-
-  const numVal = Number(v);
-  if (!Number.isNaN(numVal)) {
-    setEavesOverhang(numVal);
-    persist({ soffit_mm: numVal });
-  }
-}}
-    style={inputStyle}
-  />
-</label>
-{roofStyle!=="hippedLeanTo"&&<SoffitRequirementControl mode={Number(eavesOverhangMM)===0?'none':'automatic'} allowSideRestriction={false} onModeChange={mode=>{const value=mode==='none'?0:150;setEavesOverhang(value);persist({soffit_mm:value});}} style={inputStyle}/>}
- {roofStyle!=="hippedLeanTo"&&Number(eavesOverhangMM)===0&&<p>No front soffit requested; compulsory fascia clearance remains. Optional side overhangs are separate.</p>}
+            {roofStyle === "leanTo" ? (
+              <div>
+                <label>
+                  Soffit to Front (mm)
+                  <select value={frontSoffitMode} style={inputStyle} onChange={event => {
+                    const mode = event.target.value;
+                    setEditingCustomSoffit(mode === "custom");
+                    if (mode !== "custom") changeFrontSoffit(mode === "none" ? 0 : 150);
+                  }}>
+                    <option value="automatic">150 - Automatic</option>
+                    <option value="none">No Soffit</option>
+                    <option value="custom">Custom</option>
+                  </select>
+                </label>
+                {frontSoffitMode === "custom" && (
+                  <label style={{ display: "block", marginTop: 6 }}>
+                    Custom front soffit (mm)
+                    <input type="number" min="0" value={eavesOverhangMM}
+                      onChange={event => changeFrontSoffit(event.target.value)} style={inputStyle} />
+                  </label>
+                )}
+              </div>
+            ) : (
+              <label>
+                Soffit to Front (mm)
+                <input type="number" disabled={sideSoffitMode !== "automatic"}
+                  value={sideSoffitMode !== "automatic" ? Number(hippedGeom?.effectiveFrontSoffitMM ?? eavesOverhangMM).toFixed(1) : eavesOverhangMM}
+                  onChange={event => changeFrontSoffit(event.target.value)} style={inputStyle} />
+              </label>
+            )}
  {/* Gutter style + colour */}
             <label>Gutter profile
               <select
@@ -2255,149 +2376,151 @@ onChange={(e) => {
   </label>
 
 
-{roofStyle !== "hippedLeanTo" && (
-  <div
-    style={{
-      display: "grid",
-      gap: 10,
-      gridColumn: "1 / -1",
-      gridTemplateColumns:
-        roofStyle === "leanTo"
-          ? "repeat(auto-fit, minmax(min(100%, 180px), 1fr))"
-          : isMobile ? "1fr" : "1fr 1fr",
+{roofStyle === "hippedLeanTo" && !leftHip && !leftWall && (
+  <label>Left Overhang? (mm)
+    <input
+      type="number"
+      placeholder="e.g. 150"
+      value={leftOverhangMM}
+      onChange={(e) => {
+        const v = e.target.value;
+        setLeftOverhang(v);
+        persist({ left_overhang_mm: Number(v || 0) });
+      }}
+      style={inputStyle}
+    />
+  </label>
+)}
+
+            {roofStyle === "hippedLeanTo" && !rightHip && !rightWall && (
+  <label>Right Overhang? (mm)
+    <input
+      type="number"
+      placeholder="e.g. 150"
+      value={rightOverhangMM}
+      onChange={(e) => {
+        const v = e.target.value;
+        setRightOverhang(v);
+        persist({ right_overhang_mm: Number(v || 0) });
+      }}
+      style={inputStyle}
+    />
+  </label>
+)}
+
+    {/* TEMP HIDDEN – Gutter outlet not needed for now */}
+{false && (
+         <label>Gutter outlet position
+  <select
+    value={gutterOutlet}
+    onChange={(e) => {
+      const v = e.target.value;
+      setGutterOutlet(v);
+      persist({ gutter_outlet: v });
     }}
+    style={inputStyle}
   >
-    {/* LEFT SIDE */}
-    <div
-      style={{
-        border: "1px solid #d1d5db",
-        borderRadius: 8,
-        padding: 10,
-      }}
-    >
-      <label className="flex items-center gap-2">
-        <input
-          type="checkbox"
-          checked={leftWall}
-          onChange={(e) => {
-            const v = e.target.checked;
-
-            setLeftWall(v);
-
-            persist({
-              left_wall_present: v,
-              left_exposed: !v,
-            });
-          }}
-        />
-
-        Left side wall present
-      </label>
-
-      {!leftWall && (
-        <label
-          style={{
-            display: "block",
-            marginTop: 8,
-          }}
-        >
-          Left support depth (mm)
-
-          <input
-            type="number"
-            value={leftSupportDepthMM}
-            onChange={(e) => {
-              const v = e.target.value;
-
-              if (v === "") {
-                setLeftSupportDepthMM("");
-                return;
-              }
-
-              const n = Number(v);
-
-              if (!Number.isNaN(n)) {
-                setLeftSupportDepthMM(n);
-
-                persist({
-                  leftSupportDepthMM: n,
-                });
-              }
-            }}
-            style={inputStyle}
-          />
-        </label>
-      )}
-    </div>
-
-    {/* RIGHT SIDE */}
-    <div
-      style={{
-        border: "1px solid #d1d5db",
-        borderRadius: 8,
-        padding: 10,
-      }}
-    >
-      <label className="flex items-center gap-2">
-        <input
-          type="checkbox"
-          checked={rightWall}
-          onChange={(e) => {
-            const v = e.target.checked;
-
-            setRightWall(v);
-
-            persist({
-              right_wall_present: v,
-              right_exposed: !v,
-            });
-          }}
-        />
-
-        Right side wall present
-      </label>
-
-      {!rightWall && (
-        <label
-          style={{
-            display: "block",
-            marginTop: 8,
-          }}
-        >
-          Right support depth (mm)
-
-          <input
-            type="number"
-            value={rightSupportDepthMM}
-            onChange={(e) => {
-              const v = e.target.value;
-
-              if (v === "") {
-                setRightSupportDepthMM("");
-                return;
-              }
-
-              const n = Number(v);
-
-              if (!Number.isNaN(n)) {
-                setRightSupportDepthMM(n);
-
-                persist({
-                  rightSupportDepthMM: n,
-                });
-              }
-            }}
-            style={inputStyle}
-          />
-        </label>
-      )}
-    </div>
+                <option value="left">Left</option>
+                <option value="right">Right</option>
+                <option value="center">Center</option>
+                <option value="both">Both ends</option>
+                <option value="none">None</option>
+              </select>
+            </label>
+)}
+          </div>
+          
+{isAdmin && (
+  <div style={{ marginTop: 12 }}>
+    <label>
+      Customer
+      <CustomerPicker customers={customers} value={selectedCustomerId} onChange={e=>{const id=e.target.value;setSelectedCustomerId(id);const selected=customers.find(c=>c.id===id);persist({selectedCustomerId:id,customerName:id==='retail'?'Retail':selected?.name||'',discountPct:id==='retail'?0:Number(selected?.discountPct||0)});}} style={{marginLeft:10}}/>
+    </label>
   </div>
 )}
+{roofStyle === "leanTo" && (
+  <RoofOptionsPanel title="Left/Right Side Options">
+    <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(2, minmax(0, 1fr))", gap: 10 }}>
+      {[
+        { side: "Left", wall: leftWall, setWall: setLeftWall, depth: leftSupportDepthMM, setDepth: setLeftSupportDepthMM, overhang: leftOverhangMM, setOverhang: setLeftOverhang },
+        { side: "Right", wall: rightWall, setWall: setRightWall, depth: rightSupportDepthMM, setDepth: setRightSupportDepthMM, overhang: rightOverhangMM, setOverhang: setRightOverhang },
+      ].map(({ side, wall, setWall, depth, setDepth, overhang, setOverhang }) => {
+        const key = side.toLowerCase();
+        return (
+          <div key={side} style={{ display: "grid", gap: 8 }}>
+            <label>
+              <input type="checkbox" checked={wall} onChange={event => {
+                const checked = event.target.checked;
+                setWall(checked);
+                persist({ [`${key}_wall_present`]: checked, [`${key}_exposed`]: !checked });
+              }} /> {side} side against a wall
+            </label>
+            {!wall && (
+              <label>
+                {side} support depth (mm)
+                <input type="number" value={depth} onChange={event => {
+                  const value = event.target.value;
+                  setDepth(value === "" ? "" : Number(value));
+                  if (value !== "") persist({ [`${key}SupportDepthMM`]: Number(value) });
+                }} style={inputStyle} />
+              </label>
+            )}
+            <label>
+              {side} overhang (mm)
+              <input type="number" placeholder="e.g. 150" value={overhang} onChange={event => {
+                const value = event.target.value;
+                setOverhang(value);
+                persist({ [`${key}_overhang_mm`]: Number(value || 0) });
+              }} style={inputStyle} />
+            </label>
+          </div>
+        );
+      })}
+    </div>
+  </RoofOptionsPanel>
+)}
+{roofStyle === "leanTo" && (
+  <RoofOptionsPanel title="Glazing Options">
+    <div style={{
+      display: "grid",
+      gridTemplateColumns: isMobile ? "1fr" : "repeat(2, minmax(0, 1fr))",
+      gap: 10,
+    }}>
+    {isAdmin&&roofStyle==="leanTo"&&<LeanToFixedGlazingOptions value={leanToFixedGlazing} result={fixedGlazing} pricingError={fixedGlazingPricing.error} onChange={changeFixedGlazing} canSetQuantity={settings=>{const layout=fixedGlazingLayoutWith(settings);return !layout.error&&!layout.fixedGlazingError;}}/>}
+    {tradeGlazing && <LeanToTradeGlazingOptions fixed={leanToFixedGlazing}
+      onFixedChange={changeFixedGlazing}
+      canAddFixed={settings=>{
+        const layout=fixedGlazingLayoutWith(settings);
+        return !layout.error&&!layout.fixedGlazingError;
+      }}
+      fixedError={fixedGlazingPricing.error} vents={roofVentQuantities} ventError={ventPricing.error||ventLayout.error}
+      onVentsChange={quantities=>{
+        const layout=buildLeanToVentLayout({...ventLayoutInputs,roofVentQuantities:quantities,roofVentOffsetsMM:{}},m);
+        const reducing=Object.values(quantities).reduce((sum,value)=>sum+Number(value),0) <
+          Object.values(roofVentQuantities).reduce((sum,value)=>sum+Number(value),0);
+        if(!reducing&&(layout.error||layout.fixedGlazingError))return layout.error??layout.fixedGlazingError;
+        storeRoofVents(quantities,{});
+      }}
+      inputStyle={inputStyle} buttonStyle={primaryBtn}/>}
+    {roofStyle === "leanTo" && !tradeGlazing && (
+      <RoofVentOptions
+        quantities={roofVentQuantities}
+        pricing={ventPricing}
+        layout={ventLayout}
+        inputStyle={inputStyle}
+        buttonStyle={primaryBtn}
+        onPosition={positionVent}
+        onCentre={() => storeRoofVents(roofVentQuantities, {})}
+        onChange={quantities => storeRoofVents(quantities, {})}
+      />
+    )}
+    </div>
+  </RoofOptionsPanel>
+)}
 {roofStyle === "hippedLeanTo" && (
-  <div style={{ gridColumn: "1 / -1" }}>
     <HippedLeanToOptions
     isAdmin={isAdmin}
+    inputStyle={inputStyle}
     bossArrangement={bossArrangement}
     onBossArrangementChange={value=>{setBossArrangement(value);setQuoteError('');persist({bossArrangement:value});}}
     centralBossPositionMM={num(widthMM)/2}
@@ -2441,7 +2564,44 @@ setRequestedRightSidePitchDeg={
     leftHipPitchTooLow={leftHipPitchTooLow}
     rightHipPitchTooLow={rightHipPitchTooLow}
     persist={persist}
-    ventOptions={
+
+      />
+)}
+{roofStyle === "hippedLeanTo" && (
+ <RoofOptionsPanel title="Glazing Options">
+  <div style={{display:'grid',gridTemplateColumns:isMobile?'1fr':'repeat(2,minmax(0,1fr))',gap:10}}>
+   <fieldset style={{margin:0,minWidth:0,border:'1px solid #d1d5db',borderRadius:8,padding:10}}>
+    <legend>Fixed glazing</legend>
+    <label>Bay
+     <select style={inputStyle} value={selectedHippedBay?hippedGlassBay:''} onChange={event=>setHippedGlassBay(event.target.value)}>
+      <option value="">Select a bay</option>
+      {[['left','Left facet'],['front','Front facet'],['right','Right facet']].filter(([facet])=>fixedGlazing.bays?.some(bay=>bay.facetId===facet)).map(([facet,label])=>
+        <optgroup key={facet} label={label}>
+          {fixedGlazing.candidates?.filter(bay=>bay.facetId===facet).map(bay=>
+            <option key={hippedBayKey(bay)} value={hippedBayKey(bay)}>B{bay.bayNumber}</option>)}
+        </optgroup>)}
+     </select>
+    </label>
+    <label>Glass specification
+     <select style={inputStyle} value={hippedGlassSpec} onChange={event=>setHippedGlassSpec(event.target.value)}>
+      {fixedGlassOptions.map(option=><option key={option.key} value={option.key}>600 mm · {option.label}</option>)}
+     </select>
+    </label>
+    <button type="button" style={primaryBtn} disabled={!selectedHippedBay} onClick={()=>{
+     const {facetId,centreMM}=selectedHippedBay;
+     updateHippedGlass([...hippedLeanToFixedGlazing,{facetId,centreMM,glassKey:hippedGlassSpec}]);
+    }}>Add unit</button>
+    {hippedLeanToFixedGlazing.map((unit,index)=>{
+     const facetId=unit.facetId??'front';
+     const opening=fixedGlazing.openings?.find(bay=>bay.facetId===facetId&&bay.centreMM===unit.centreMM);
+     return <p key={hippedBayKey({facetId,centreMM:unit.centreMM})}>{opening?`B${opening.bayNumber} · ${opening.finish}`:`Unit ${index+1}`}{' '}
+      <button type="button" onClick={()=>updateHippedGlass(hippedLeanToFixedGlazing.filter((_,i)=>i!==index))}>Remove unit</button>
+     </p>;
+    })}
+    {!fixedGlazing.candidates?.length&&<p>No suitable bay is available.</p>}
+    {hippedGlassMessage&&<p role="status">{hippedGlassMessage}</p>}
+    {fixedGlazingPricing.error&&<p role="status">{fixedGlazingPricing.error}</p>}
+   </fieldset>
       <HippedLeanToVentOptions
         geometry={hippedGeom}
         byFacet={hippedVentQuantities}
@@ -2452,168 +2612,12 @@ setRequestedRightSidePitchDeg={
         onChange={storeHippedVents}
         onPosition={positionHippedFrontVent}
       />
-    }
-      />
   </div>
+ </RoofOptionsPanel>
 )}
-            
-
-            {(roofStyle !== "hippedLeanTo" || (!leftHip && !leftWall)) && (
-  <label>Left Overhang? (mm)
-    <input
-      type="number"
-      placeholder="e.g. 150"
-      value={leftOverhangMM}
-      onChange={(e) => {
-        const v = e.target.value;
-        setLeftOverhang(v);
-        persist({ left_overhang_mm: Number(v || 0) });
-      }}
-      style={inputStyle}
-    />
-  </label>
-)}
-
-            {(roofStyle !== "hippedLeanTo" || (!rightHip && !rightWall)) && (
-  <label>Right Overhang? (mm)
-    <input
-      type="number"
-      placeholder="e.g. 150"
-      value={rightOverhangMM}
-      onChange={(e) => {
-        const v = e.target.value;
-        setRightOverhang(v);
-        persist({ right_overhang_mm: Number(v || 0) });
-      }}
-      style={inputStyle}
-    />
-  </label>
-)}
-
-      <label>Delivery postcode (required)
-  <input
-    type="text"
-    value={deliveryPostcode}
-    style={missingPostcode && quoteError ? requiredInputStyle : undefined}
-    onChange={(e) => {
-  const v = e.target.value.toUpperCase();
-
-  setDeliveryPostcode(v);
-
-  persist({
-    deliveryPostcode: v,
-  });
-}}
-    onBlur={lookupDeliveryDistance}
-onKeyDown={(e) => {
-  if (e.key === "Enter") {
-    lookupDeliveryDistance();
-  }
-}}
-    style={inputStyle}
-  />
-  {deliveryLoading && (
-    <div style={{ color: "#6b7280", fontSize: 12, marginTop: 4 }}>
-      Checking delivery distance...
-    </div>
-  )}
-  
-  {deliveryError && (
-    <div style={{ color: "#b91c1c", fontSize: 12, marginTop: 4 }}>
-      {deliveryError}
-    </div>
-  )}
-</label>
-{/* Save with reference */}
-            <label>
-  Customer Reference
-  <input
-    type="text"
-    value={quoteRef}
-    onChange={(e) => {
-  const v = e.target.value;
-  setQuoteRef(v);
-  persist({ quoteRef: v });
-}}
-    placeholder="e.g. SMITH"
-    style={{
-      ...inputStyle,
-      minWidth: 160,
-    }}
-  />
-</label>
-    {/* TEMP HIDDEN – Gutter outlet not needed for now */}
-{false && (
-         <label>Gutter outlet position
-  <select
-    value={gutterOutlet}
-    onChange={(e) => {
-      const v = e.target.value;
-      setGutterOutlet(v);
-      persist({ gutter_outlet: v });
-    }}
-    style={inputStyle}
-  >
-                <option value="left">Left</option>
-                <option value="right">Right</option>
-                <option value="center">Center</option>
-                <option value="both">Both ends</option>
-                <option value="none">None</option>
-              </select>
-            </label>
-)}
-          </div>
-          
-{isAdmin && (
-  <div style={{ marginTop: 12 }}>
-    <label>
-      Customer
-      <CustomerPicker customers={customers} value={selectedCustomerId} onChange={e=>{const id=e.target.value;setSelectedCustomerId(id);const selected=customers.find(c=>c.id===id);persist({selectedCustomerId:id,customerName:id==='retail'?'Retail':selected?.name||'',discountPct:id==='retail'?0:Number(selected?.discountPct||0)});}} style={{marginLeft:10}}/>
-    </label>
-  </div>
-)}
-{roofStyle === "leanTo" && (
-  <details style={{ marginTop: 14, border: "1px solid #d1d5db", borderRadius: 8 }}>
-    <summary style={{ padding: "9px 12px", fontWeight: 600, color: "#334155", cursor: "pointer" }}>
-      Glazing Options
-    </summary>
-    <div style={{
-      display: "grid",
-      gridTemplateColumns: isMobile ? "1fr" : "repeat(2, minmax(0, 1fr))",
-      gap: 10,
-      padding: "0 10px 10px",
-    }}>
-    {isAdmin&&roofStyle==="leanTo"&&<LeanToFixedGlazingOptions value={leanToFixedGlazing} result={fixedGlazing} pricingError={fixedGlazingPricing.error} onChange={changeFixedGlazing} canSetQuantity={settings=>{const layout=fixedGlazingLayoutWith(settings);return !layout.error&&!layout.fixedGlazingError;}}/>}
-    {tradeGlazing && <LeanToTradeGlazingOptions fixed={leanToFixedGlazing}
-      onFixedChange={changeFixedGlazing}
-      canAddFixed={settings=>{
-        const layout=fixedGlazingLayoutWith(settings);
-        return !layout.error&&!layout.fixedGlazingError;
-      }}
-      fixedError={fixedGlazingPricing.error} vents={roofVentQuantities} ventError={ventPricing.error||ventLayout.error}
-      onVentsChange={quantities=>{
-        const layout=buildLeanToVentLayout({...ventLayoutInputs,roofVentQuantities:quantities,roofVentOffsetsMM:{}},m);
-        const reducing=Object.values(quantities).reduce((sum,value)=>sum+Number(value),0) <
-          Object.values(roofVentQuantities).reduce((sum,value)=>sum+Number(value),0);
-        if(!reducing&&(layout.error||layout.fixedGlazingError))return layout.error??layout.fixedGlazingError;
-        storeRoofVents(quantities,{});
-      }}
-      inputStyle={inputStyle} buttonStyle={primaryBtn}/>}
-    {roofStyle === "leanTo" && !tradeGlazing && (
-      <RoofVentOptions
-        quantities={roofVentQuantities}
-        pricing={ventPricing}
-        layout={ventLayout}
-        inputStyle={inputStyle}
-        buttonStyle={primaryBtn}
-        onPosition={positionVent}
-        onCentre={() => storeRoofVents(roofVentQuantities, {})}
-        onChange={quantities => storeRoofVents(quantities, {})}
-      />
-    )}
-    </div>
-  </details>
-)}
+<div style={{ ...grid2Responsive, gridTemplateColumns: "repeat(2, minmax(0, 1fr))", marginTop: 14 }}>
+  {deliveryFields}
+</div>
           </div>
           <div
   style={{
@@ -3192,8 +3196,8 @@ title={
                   <b>Fascia/Soffit</b>: <b>{plasticsColor}</b> · <b>Gutter</b>: {gutterProfile} / {gutterColor}, outlet {gutterOutlet}
                 </div>
                 {tradeGlazing && ventPricing.count > 0 && <div><b>Roof vents</b>: {ventPricing.openingNote ?? ventPricing.specification}</div>}
-                {tradeGlazing && fixedGlazing.openings?.length > 0 && <div>
-                  <b>Fixed glazing</b>: {fixedGlazing.openings.length} × {fixedGlazing.opening.widthMM} mm · {fixedGlazing.opening.finish} · {fixedGlazing.opening.cappingColour} cappings
+                {(tradeGlazing||roofStyle==='hippedLeanTo') && fixedGlazing.openings?.length > 0 && <div>
+                  <b>Fixed glazing</b>: {roofStyle==='hippedLeanTo'?fixedGlazing.note:<>{fixedGlazing.openings.length} × {fixedGlazing.opening.widthMM} mm · {fixedGlazing.opening.finish} · {fixedGlazing.opening.cappingColour} cappings</>}
                 </div>}
               </div>
               
@@ -3207,7 +3211,7 @@ title={
       Subtotal: <b>£{(pricing.net ?? 0).toFixed(2)}</b>
     </div>
     {ventPricing.count>0&&<div>{ventPricing.openingNote??`Roof vents included: £${(ventPricing.net??0).toFixed(2)} ex VAT`}</div>}
-    {tradeGlazing && fixedGlazing.openings?.length > 0 && !pricing.manualFixedGlazingCost &&
+    {(tradeGlazing||roofStyle==='hippedLeanTo') && fixedGlazing.openings?.length > 0 && !pricing.manualFixedGlazingCost &&
       <div>Fixed glazing included: £{(fixedGlazingPricing.net ?? 0).toFixed(2)} ex VAT</div>}
     <div>
       VAT ({((pricing.vatRate ?? 0) * 100).toFixed(0)}%): £{(pricing.vat ?? 0).toFixed(2)}

@@ -15,15 +15,23 @@ export default function VictorianHippedRafterEditor({inputs,materials,admin,onCh
  const locked=currentFacet?.lockedVentCentresMM??[];
  const apply=(value,chosenAlignment=alignment)=>{
   if(locked.length&&value!=null){
-   const openings=current.rafterLayout.ventOpenings.filter(vent=>vent.facetId===facet);
+   const openings=[...current.rafterLayout.ventOpenings,...(current.rafterLayout.glass?.openings??[])].filter(opening=>opening.facetId===facet);
    const intact=openings.every(({left,right})=>value.some(p=>Math.abs(p-left)<0.01)&&
     value.some(p=>Math.abs(p-right)<0.01)&&!value.some(p=>p>left+0.01&&p<right-0.01));
-   if(!intact){setMessage('Keep the two supporting rafters and leave the vent bay clear.');return false;}
+   if(!intact){setMessage('Keep the two supporting rafters and leave the glazing or vent bay clear.');return false;}
   }
   const positions={...inputs.victorianHippedFacetPositionsMM,[facet]:value};
   const modes={...inputs.victorianHippedRafterAlignment,...((facet==='F2'||facet==='F4')?{[facet]:chosenAlignment}:{})};
   const checked=buildVictorianHippedGeometry({inputs:{...inputs,victorianHippedFacetPositionsMM:positions,victorianHippedRafterAlignment:modes},materials});
   if(!checked.valid){setMessage(checked.errors.join(' '));return false;}
+  if(checked.rafterLayout.glass?.errors.length){setMessage(checked.rafterLayout.glass.errors.join(' '));return false;}
+  if(value!=null){
+   const applied=checked.rafterLayout.facets.find(row=>row.facetId===facet)?.positionsMM??[];
+   if(applied.length!==value.length||applied.some((p,i)=>Math.abs(p-value[i])>=0.01)){
+    setMessage('These positions conflict with an opening layout. Check the support positions before applying.');
+    return false;
+   }
+  }
   const beams=buildVictorianHippedRingBeamProfiles({geometry:checked,inputs});
   if(!beams.valid){setMessage(beams.errors.join(' '));return false;}
   const members=buildVictorianHippedMemberSchedule({geometry:checked,inputs,materials});
@@ -36,7 +44,7 @@ export default function VictorianHippedRafterEditor({inputs,materials,admin,onCh
   </select></label>
   {!auto.valid&&<p>Enter valid roof dimensions to edit rafter positions.</p>}
   {f&&<RafterPositionEditor key={facet} admin widthMM={f.internalLengthMM}
-   lockedCentresMM={locked} lockedMemberLabel="Vent rafter — locked"
+   lockedCentresMM={locked} lockedMemberLabel="Opening support rafter — locked"
    positions={currentFacet?.positionsMM??inputs.victorianHippedFacetPositionsMM?.[facet]??null}
    automaticPositions={auto.rafterLayout.facets.find(r=>r.facetId===facet)?.positionsMM??[]}
    boundaryStartMM={24} boundaryEndMM={f.internalLengthMM-24}

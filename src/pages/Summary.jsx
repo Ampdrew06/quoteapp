@@ -1,3 +1,4 @@
+import {calculateHippedLeanToFixedGlazing} from '../lib/Calculations/hippedLeanToFixedGlazingPricing';
 import {calculateLeanToFixedGlazing, priceLeanToRoof} from '../lib/Calculations/leanToFixedGlazingPricing';
 import {buildLeanToFixedGlazing} from '../lib/geometry/leanToFixedGlazing';
 import {buildLeanToVentLayout} from '../lib/geometry/leanToVentLayout';
@@ -962,7 +963,7 @@ const ventPricing=calculateRoofVentPricing(
   m,savedInputs.pitchDeg,savedInputs.customerSuppliesVents
 );
 const glazingInputs = { ...savedInputs, ...totalsInput };
-let fixedGlazingPricing = {};
+let fixedGlazingPricing = calculateHippedLeanToFixedGlazing(summaryMaterials.hippedFixedGlazing,m,savedInputs.manualFixedGlazingNet,glazingInputs.plastics_finish??glazingInputs.plasticsColor);
 if ((!glazingInputs.roofStyle || glazingInputs.roofStyle === 'leanTo') && (glazingInputs.leanToFixedGlazing?.bay || glazingInputs.leanToFixedGlazing?.quantity)) {
   const geometry = computeLeanToManufactureGeometry({
     internalProjectionMM: Number(glazingInputs.internalProjectionMM ?? glazingInputs.projMM),

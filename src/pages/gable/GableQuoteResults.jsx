@@ -5,7 +5,7 @@ import {buildGableQuotation} from '../../lib/Calculations/gableQuotation';
 import {getLabourPricingConfig,getDeliveryPricingConfig,getMarkupPricingConfig} from '../../lib/pricing';
 const card={background:'#fff',border:'1px solid #e5e7eb',borderRadius:12,padding:12,marginTop:16};
 const rounded=v=>Math.round(Number(v)),money=v=>'£'+Number(v).toFixed(2);
-export function GableCustomerPlan({geometry:g,separateOutlineStrokes=false,onMoveVent}){
+export function GableCustomerPlan({geometry:g,separateOutlineStrokes=false,onMoveVent,onMoveFixedGlazing}){
  const scale=Math.min(560/g.externalWidthMM,430/g.externalProjectionMM),x=v=>125+(v+g.feet[0].hfcMM)*scale,y=v=>105+v*scale,left=x(-g.feet[0].hfcMM),right=x(g.widthMM+g.feet[1].hfcMM),bottom=y(g.externalProjectionMM),mid=x(g.widthMM/2);
  const dim=(x1,y1,x2,y2)=><line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#334155" markerStart="url(#gable-preview-arrow)" markerEnd="url(#gable-preview-arrow)"/>;
  return <><svg viewBox="0 0 820 670" role="img" aria-label="Gable plan preview" style={{width:'100%',display:'block',border:'1px solid #f1f5f9',borderRadius:8}}>
@@ -32,8 +32,8 @@ export function GableCustomerPlan({geometry:g,separateOutlineStrokes=false,onMov
    {[vent.bay.rear,vent.bay.front].map(centre=><line key={centre} x1={left} x2={left+width}
     y1={y(centre)} y2={y(centre)} stroke="#0f766e" strokeWidth="4"/>)}
    {onMoveVent&&[
-    {direction:'50 mm towards the rear wall',bay:vent.previousBay,top:top+1,glyph:'↑'},
-    {direction:'50 mm towards the front',bay:vent.nextBay,top:top+height-size-1,glyph:'↓'},
+    {direction:'towards the rear wall',bay:vent.previousBay,top:top+1,glyph:'↑'},
+    {direction:'towards the front',bay:vent.nextBay,top:top+height-size-1,glyph:'↓'},
    ].map(move=><foreignObject key={move.direction} x={left+width/2-size/2} y={move.top} width={size} height={size}>
     <button type="button" aria-label={`Move ${label} ${move.direction}`} disabled={!move.bay}
      title={move.direction} onClick={()=>onMoveVent(vent.id,move.bay)}
@@ -43,19 +43,32 @@ export function GableCustomerPlan({geometry:g,separateOutlineStrokes=false,onMov
    </foreignObject>)}
   </g>;
  })}
+ {onMoveFixedGlazing&&g.fixedGlazing?.bays.map(bay=><text key={bay.bayNumber}
+  x={x(bay.facetId==='left'?60:g.widthMM-60)} y={y(bay.centreMM)} textAnchor="middle" fontSize="10" fill="#1e40af">B{bay.bayNumber}</text>)}
+ {g.fixedGlazing?.openings.map(unit=>{
+  const [a,,b]=unit.corners,centreX=(a.x+b.x)/2,centreY=(a.y+b.y)/2;
+  return <g key={unit.bayNumber} aria-label={`Fixed glazing in bay B${unit.bayNumber}`}>
+   <polygon points={unit.corners.map(p=>`${x(p.x)},${y(p.y)}`).join(' ')} fill="#bfdbfe" stroke="#2563eb"/>
+   {onMoveFixedGlazing&&[unit.previousCentreMM,unit.nextCentreMM].map((target,i)=><foreignObject key={i}
+    x={x(centreX)-12} y={y(centreY)-12+(i?14:-14)} width="24" height="24">
+    <button type="button" disabled={target==null} aria-label={`Move fixed glazing in bay B${unit.bayNumber} ${i?'towards front':'towards wall'}`}
+     style={{width:'100%',height:'100%',padding:0}} onClick={()=>onMoveFixedGlazing(unit,target)}>{i?'↓':'↑'}</button>
+   </foreignObject>)}
+  </g>;
+ })}
  <circle cx={left+5} cy={bottom+7} r="5" fill="#111827"/><circle cx={right-5} cy={bottom+7} r="5" fill="#111827"/>
  </svg>
  {g.roofVentPreview?.unplaced.length>0&&<p role="status">Vent positions to confirm. No existing truss bay fits {g.roofVentPreview.unplaced.map(({side,count})=>`${count} on the ${side} slope`).join(' and ')}.</p>}
  </>;
 }
-export default function GableQuoteResults({inputs,geometry:g,materials,customers=[],quotationBuilder=buildGableQuotation,Plan=GableCustomerPlan,frontPitch=false,onMoveVent,outletText='one outlet per side'}){
+export default function GableQuoteResults({inputs,geometry:g,materials,customers=[],quotationBuilder=buildGableQuotation,Plan=GableCustomerPlan,frontPitch=false,onMoveVent,onMoveFixedGlazing,outletText='one outlet per side'}){
  const customer=customers.find(c=>c.id===inputs.selectedCustomerId)||null;
  const q=quotationBuilder({inputs,materials,customer,labourConfig:getLabourPricingConfig(),deliveryConfig:getDeliveryPricingConfig(),markupConfig:getMarkupPricingConfig()});
  const tile=inputs.tileProductId==='liteSlate'?'LiteSlate':inputs.tileProductId==='metrotileShingle'?'Metrotile':inputs.tileProductId==='tapcoSlate'?'TapcoSlate':'Britmet';
- return <><section style={card}><h2 style={{fontSize:18,fontWeight:600,margin:'0 0 8px'}}>Plan preview</h2><Plan geometry={g} onMoveVent={onMoveVent}/><div style={{color:'#555',lineHeight:1.45,marginTop:8}}>
+ return <><section style={card}><h2 style={{fontSize:18,fontWeight:600,margin:'0 0 8px'}}>Plan preview</h2><Plan geometry={g} onMoveVent={onMoveVent} onMoveFixedGlazing={onMoveFixedGlazing}/><div style={{color:'#555',lineHeight:1.45,marginTop:8}}>
  <div><b>Internal width:</b> {rounded(g.widthMM)} mm · <b>External width:</b> {rounded(g.externalWidthMM)} mm</div>
  <div><b>Internal projection:</b> {rounded(g.projectionMM)} mm · <b>External projection:</b> {rounded(g.externalProjectionMM)} mm</div>
  <div><b>External Finished Height:</b> {rounded(g.finishedHeightMM)} mm</div><div><b>Roof Pitch:</b> {Number(g.pitchDeg).toFixed(1)}°{frontPitch&&<> · <b>Front Pitch:</b> {Number(g.frontPitchDeg).toFixed(1)}°</>}</div>
  <div><b>Tile:</b> {tile} — <b>{inputs.tileColour}</b></div><div><b>Fascia/Soffit:</b> <b>{inputs.fasciaColour||'White'}</b> · <b>Gutter:</b> {inputs.gutterProfile} / {(inputs.gutterColour||'White').toLowerCase()}, {outletText}</div></div></section>
- <section style={card}><h2 style={{fontSize:18,fontWeight:600,margin:'0 0 8px'}}>Your price</h2>{q.ready?<><div>Subtotal: <b>{money(q.pricing.net)}</b></div><div>VAT ({Number(q.pricing.vatRate*100)}%): {money(q.pricing.vat)}</div><div>Total (gross): <b>{money(q.pricing.gross)}</b></div><p style={{fontSize:12,color:'#6b7280',margin:'8px 0 0'}}>Quotations are valid for 31 days.</p></>:<p role="status">{!q.valid?q.errors.join(' '):<>{!q.postcodeReady?'Enter a delivery postcode before quoting. ':!q.distanceReady?'Calculating delivery distance or awaiting a valid route. ':''}{!q.customerReady?'Customer details are loading or unavailable. ':''}{q.model.missingPrices?.length?'Configure missing Materials prices in Summary. ':''}{q.model.supplyReviews?.join(' ')||''}</>}</p>}</section></>;
+ <section style={card}><h2 style={{fontSize:18,fontWeight:600,margin:'0 0 8px'}}>Your price</h2>{q.ready?<><div>Subtotal: <b>{money(q.pricing.net)}</b></div>{q.fixedPricing&&<div>Fixed glazing included: {money(q.fixedPricing.net)} ex VAT</div>}<div>VAT ({Number(q.pricing.vatRate*100)}%): {money(q.pricing.vat)}</div><div>Total (gross): <b>{money(q.pricing.gross)}</b></div><p style={{fontSize:12,color:'#6b7280',margin:'8px 0 0'}}>Quotations are valid for 31 days.</p></>:<p role="status">{!q.valid?q.errors.join(' '):<>{!q.postcodeReady?'Enter a delivery postcode before quoting. ':!q.distanceReady?'Calculating delivery distance or awaiting a valid route. ':''}{!q.customerReady?'Customer details are loading or unavailable. ':''}{q.model.missingPrices?.length?'Configure missing Materials prices in Summary. ':''}{q.model.supplyReviews?.join(' ')||''}</>}</p>}</section></>;
 }

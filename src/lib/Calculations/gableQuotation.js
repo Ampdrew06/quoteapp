@@ -1,4 +1,6 @@
-import {computeFixedGlazingPricing} from './manualFixedGlazing';
+import {computeFixedGlazingPricing,readFixedGlazingPrice} from './manualFixedGlazing';
+import {priceGableFixedGlazing} from './gableFixedGlazingPricing';
+import {fixedGlazingCustomerNote} from '../geometry/leanToFixedGlazing';
 import {addRoofVentPricing,calculateRoofVentPricing,roofVentLabel} from './roofVentPricing';
 import {roofVentOptions} from '../glazingOptions';
 import {computeRoofLabour,isSlateCovering,britmetBenchmarkInputs} from './roofLabourPricing';
@@ -20,8 +22,13 @@ export function buildGableQuotation({inputs={},materials={},customer=null,labour
  const distanceMiles=hasPostcode&&distanceReady?Number(inputs.deliveryDistanceMiles):resolveCustomerDeliveryMiles(null,customer);
  const delivery=computeDeliveryPricing(distanceMiles,deliveryConfig);
  const pricing=computeFixedGlazingPricing(model.materialsCostForPricing,{...materials,profit_pct:markupConfig.profitPct??materials.profit_pct??50},{labourCost:labour.labourCost,deliveryCost:delivery.deliveryCost,...(benchmark?{britmetMaterialsCost:benchmark.materialsCostForPricing}:{}),discountPct:selected==='retail'?0:Number(customer?.discountPct??customer?.discount_pct??0)},inputs.manualFixedGlazingNet);
- const quotation = {valid:true,ready:model.pricingReady&&customerReady&&distanceReady,model,labour,delivery,pricing,customerReady,distanceReady,postcodeReady:hasPostcode||!requirePostcode,errors:[]};
- if (roofFamily !== 'gable' || !inputs.gableVentQuantities) return quotation;
+ let quotation = {valid:true,ready:model.pricingReady&&customerReady&&distanceReady,model,labour,delivery,pricing,customerReady,distanceReady,postcodeReady:hasPostcode||!requirePostcode,errors:[]};
+ if(roofFamily!=='gable')return quotation;
+ const fixedPricing=priceGableFixedGlazing(model.audits.geometry.fixedGlazing,materials,inputs.plasticsColour);
+ if(fixedPricing&&readFixedGlazingPrice(inputs.manualFixedGlazingNet))return {...quotation,valid:false,ready:false,errors:['Clear the manual fixed glazing charge before quoting the fitted units.']};
+ if(fixedPricing?.error)return {...quotation,valid:false,ready:false,fixedPricing,errors:[fixedPricing.error]};
+ if(fixedPricing)quotation={...quotation,fixedPricing,pricing:addRoofVentPricing(pricing,fixedPricing)};
+ if(!inputs.gableVentQuantities)return quotation;
  const {left,right} = inputs.gableVentQuantities;
  const quantities = {};
  const specification = [];
@@ -39,7 +46,7 @@ export function buildGableQuotation({inputs={},materials={},customer=null,labour
  if (!vents.count) return quotation;
  const ventPricing = {...vents,specification:specification.join('; ')};
  if (vents.error) return {...quotation,valid:false,ready:false,ventPricing,errors:[vents.error]};
- return {...quotation,ventPricing,pricing:addRoofVentPricing(pricing,vents)};
+ return {...quotation,ventPricing,pricing:addRoofVentPricing(quotation.pricing,vents)};
 }
 export function buildGableQuoteRecord({inputs,materials,quotation:q,customer,quoteNumber,family='gable'}) {
  if(!q?.ready)throw new Error('Complete material prices, customer and delivery distance are required before saving.');
@@ -60,6 +67,11 @@ export function buildGableQuoteRecord({inputs,materials,quotation:q,customer,quo
   } else if (inputs.gableVentQuantities) {
    delete record.inputs_json.roofWindowVents;
    delete record.inputs_json.ventSpec;
+  }
+  if(q.fixedPricing){
+   record.pricing_json.fixedGlazing=q.fixedPricing;
+   record.pricing_json.fixedGlazingNote=q.model.audits.geometry.fixedGlazing.openings.map(fixedGlazingCustomerNote).join(' ');
+   record.pricing_json.materialSections={...record.pricing_json.materialSections,glazing:(vents?.cost??0)+q.fixedPricing.cost};
   }
  }
  return record;

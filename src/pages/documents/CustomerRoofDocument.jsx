@@ -1,3 +1,4 @@
+import {resolveVictorianHippedFinishes} from '../../lib/victorianHippedFinishes';
 import {fixedGlazingCustomerNote} from '../../lib/geometry/leanToFixedGlazing';
 import RoofIsometric from './RoofIsometric';
 import ModernOrderForm from './ModernOrderForm';
@@ -25,8 +26,16 @@ const inputDate=value=>{const match=/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(value
 const titleCase=s=>String(s??'').replace(/\b\w/g,c=>c.toUpperCase());
 const company='Unit 2, The Sidings Business Park, Freightliner Road, Hull, HU3 4XA';
 
+const documentInputs=(inputs,family)=>family==='victorian-hipped'
+ ? {...inputs,...resolveVictorianHippedFinishes({
+  tileProductId:present(inputs.tileProductId,inputs.tileSystem,inputs.tile_system),
+  tileColour:present(inputs.tileColour,inputs.tileColor,inputs.tile_color),
+  fasciaColour:present(inputs.fasciaColour,titleCase(present(inputs.plasticsColour,inputs.plasticsColor,inputs.plastics_color))),
+ })}
+ : inputs;
+
 export function roofDocumentData(record,customer,geometry={},family,{includeOrder=false,fixedGlazingOpening,fixedGlazingOpenings=fixedGlazingOpening?[fixedGlazingOpening]:[]}={}) {
- const i=record.inputs_json??{},p=record.pricing_json??{},s=p.summary??{};
+ const i=documentInputs(record.inputs_json??{},family),p=record.pricing_json??{},s=p.summary??{};
  const delivery=record.delivery_address_json??{};
  const supply=documentSupplyNotes(includeOrder && !record.materials_snapshot_json ? {...record,materials_snapshot_json:getMaterials()} : record,family,{includePlasterboard:includeOrder});
  const valleyScope=family==='double-edwardian'&&p.scope
@@ -194,7 +203,7 @@ export default function CustomerRoofDocument({order=false}){
     {ready&&<div className="rd-actions"><button type="button" onClick={print}>Print / Save as PDF</button>{d.email&&<a href={`mailto:${encodeURIComponent(d.email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`}>Open email draft</a>}<span>Choose Save as PDF, then attach it to your email.</span></div>}
    </div>
    {ready&&(order?<ModernOrderForm key={record.id} data={d}/>:<>
-    <Quotation data={d} drawing={plan.drawing} survey={plan.survey} surveyNotice={plan.surveyNotice} preview={<RoofIsometric family={family} geometry={plan.geometry} tileSurface={plan.tileSurface} roofVentLayout={plan.roofVentLayout} fixedGlazingOpenings={plan.fixedGlazingOpenings} inputs={record.inputs_json??{}}/>}/>
+    <Quotation data={d} drawing={plan.drawing} survey={plan.survey} surveyNotice={plan.surveyNotice} preview={<RoofIsometric family={family} geometry={plan.geometry} tileSurface={plan.tileSurface} roofVentLayout={plan.roofVentLayout} fixedGlazingOpenings={plan.fixedGlazingOpenings} inputs={documentInputs(record.inputs_json??{},family)}/>}/>
     {includeOrder&&<ModernOrderForm key={record.id} data={d}/>}
    </>)}
   </main>

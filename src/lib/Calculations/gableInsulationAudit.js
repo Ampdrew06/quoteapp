@@ -10,11 +10,13 @@ export function buildGableInsulationAudit({geometry:g,timberAudit:t,materials:m=
  const cradleRunMM=Math.max(0,(g.widthMM/2+g.frameMM-gussetHalfWidthMM)/cos);
  const cradleLengthM=facesPerSide*2*cradleRunMM/1000,cradleAreaM2=cradleLengthM*0.14;
  const clearBayWidthsMM=g.layout.gapsMM.map(gap=>gap-g.truss.flangeWidthMM);
- const slabAreaM2=clearBayWidthsMM.reduce((s,v)=>s+v,0)*2*runMM/1e6;
+ const glass=g.fixedGlazing?.openings??[];
+ const glazingArea=key=>glass.reduce((sum,unit)=>sum+unit[key],0);
+ const slabAreaM2=Math.max(0,clearBayWidthsMM.reduce((s,v)=>s+v,0)*2*runMM/1e6-glazingArea('frameAreaM2'));
  const flatWidthMM=g.truss.closure.cutLengthMM;
  const ceilingSlopeLengthMM=(g.widthMM-flatWidthMM)/cos;
- const ceilingAreaM2=(ceilingSlopeLengthMM+flatWidthMM)*g.projectionMM/1e6;
- const externalAreaM2=g.feet.reduce((s,f)=>s+f.externalSlopeMM+50/cos,0)*(g.manufacturingProjectionMM??g.externalProjectionMM)/1e6;
+ const ceilingAreaM2=Math.max(0,(ceilingSlopeLengthMM+flatWidthMM)*g.projectionMM/1e6-glazingArea('ceilingAreaM2'));
+ const externalAreaM2=Math.max(0,g.feet.reduce((s,f)=>s+f.externalSlopeMM+50/cos,0)*(g.manufacturingProjectionMM??g.externalProjectionMM)/1e6-glazingArea('areaM2'));
  const board=(netAreaM2,config,waste)=>{
   const sheetAreaM2=Number(config.sheet_w_m??1.2)*Number(config.sheet_h_m??2.4);
   const wastePercent=rate(waste??config.waste_pct??5),orderAreaM2=wastePercent==null?null:netAreaM2*(1+wastePercent/100);

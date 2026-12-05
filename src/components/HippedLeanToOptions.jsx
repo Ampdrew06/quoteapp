@@ -1,5 +1,6 @@
 // src/components/HippedLeanToOptions.jsx
 import React from "react";
+import RoofOptionsPanel from "./RoofOptionsPanel";
 
 export default function HippedLeanToOptions({
   isAdmin=false,bossArrangement="offset",onBossArrangementChange,centralBossPositionMM=0,
@@ -33,22 +34,13 @@ export default function HippedLeanToOptions({
   leftHipPitchTooLow,
   rightHipPitchTooLow,
   persist,
+  inputStyle,
   ventOptions,
 }) {
   const central = bossArrangement === "central";
   return (
-  <div
-    style={{
-      marginTop: 16,
-      padding: 12,
-      border: "1px solid #ddd",
-      borderRadius: 8,
-      background: "#f9fafb",
-      width: "100%",
-      boxSizing: "border-box",
-    }}
-  >
-    <h3 style={{ margin: "0 0 10px 0" }}>Hip Configuration</h3>
+  <>
+    <RoofOptionsPanel title="Hip Configuration">
     {isAdmin && <label style={{display:'block',marginBottom:12}}>Boss arrangement
       <select value={bossArrangement} onChange={e=>onBossArrangementChange(e.target.value)} style={{display:'block',marginTop:4,padding:6}}>
         <option value="offset">Offset bosses</option><option value="central">Single central boss</option>
@@ -186,11 +178,10 @@ export default function HippedLeanToOptions({
     Right Wall Present
   </label>
 </div>
+    </RoofOptionsPanel>
+    <RoofOptionsPanel title="Soffit Requirement">
 <div
   style={{
-    marginTop: 12,
-    paddingTop: 12,
-    borderTop: "1px solid #d7dde5",
     display: "grid",
     gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))",
     gap: 12,
@@ -207,7 +198,7 @@ export default function HippedLeanToOptions({
         setSideSoffitControlSide("both");
         persist({ sideSoffitMode: value,sideSoffitControlSide:"both" });
       }}
-      style={{ display: "block", width: "100%", marginTop: 4 }}
+      style={{ ...inputStyle, display: "block", marginTop: 4 }}
     >
       <option value="automatic">Automatic</option>
       <option value="specified">Soffit restriction to side</option>
@@ -236,11 +227,12 @@ export default function HippedLeanToOptions({
           });
         }}
         placeholder="e.g. 80"
-        style={{ display: "block", width: "100%", marginTop: 4 }}
+        style={{ ...inputStyle, display: "block", marginTop: 4 }}
       />
     </label>
   )}
 </div>
+    </RoofOptionsPanel>
 {(leftHipPitchTooLow || rightHipPitchTooLow) && (
   <div
     style={{
@@ -276,6 +268,6 @@ export default function HippedLeanToOptions({
       </p>
     )}
     {ventOptions && <div style={{ marginTop: 14 }}>{ventOptions}</div>}
-  </div>
+  </>
 );
 }

@@ -19,6 +19,10 @@ export default function HippedLeanToVentOptions({geometry,byFacet,onChange,layou
    onChange={quantities=>{
     const next={...byFacet,[facet]:quantities};
     if(facet==='front'){delete next.frontCentresMM;delete next.frontCentreSpacingMM;}
+    else if(next.sideCentresMM){
+     next.sideCentresMM={...next.sideCentresMM};
+     delete next.sideCentresMM[facet];
+    }
     const result=buildHippedLeanToVentLayout(geometry,next);
     const previous=Object.values(byFacet[facet]??{}).reduce((sum,value)=>sum+Number(value),0);
     const count=Object.values(quantities).reduce((sum,value)=>sum+Number(value),0);
@@ -33,7 +37,12 @@ export default function HippedLeanToVentOptions({geometry,byFacet,onChange,layou
    </label>
   </div>)}
   {byFacet.frontCentresMM&&<button type="button" style={secondaryButtonStyle} onClick={()=>{const next={...byFacet};delete next.frontCentresMM;setError('');onChange(next);}}>Reset front vent positions</button>}
-  {Object.entries(byFacet).filter(([id,items])=>!['frontCentresMM','frontCentreSpacingMM'].includes(id)&&!layout.facets.some(item=>item.id===id)&&Object.keys(items).length>0).map(([id])=>
+  {facet!=='front'&&byFacet.sideCentresMM?.[facet]&&<button type="button" style={secondaryButtonStyle} onClick={()=>{
+   const sideCentresMM={...byFacet.sideCentresMM};
+   delete sideCentresMM[facet];
+   setError(onChange({...byFacet,sideCentresMM})??'');
+  }}>Reset side vent positions</button>}
+  {Object.entries(byFacet).filter(([id,items])=>!['frontCentresMM','frontCentreSpacingMM','sideCentresMM'].includes(id)&&!layout.facets.some(item=>item.id===id)&&Object.keys(items).length>0).map(([id])=>
    <button key={id} type="button" style={secondaryButtonStyle} onClick={()=>onChange({...byFacet,[id]:{}})}>Remove vents from unavailable {id} facet</button>)}
   {(error||layout.errors.length>0||pricing.error)&&<p role="alert">{[error,...layout.errors,pricing.error].filter(Boolean).join(' ')}</p>}
   {pricing.net>0&&<p>Roof vents included: £{pricing.net.toFixed(2)} ex VAT, including slate flashing, one pole and carriage.</p>}

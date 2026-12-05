@@ -1,5 +1,5 @@
 import {orderSteelHipRidgeRuns} from './steelHipRidgeOrder';
-import {calculateRoofTiling} from './facetTilingCalc';
+import {calculateRoofTiling,calculateOpeningTileDeduction} from './facetTilingCalc';
 import {buildSteelTileCourseAudit} from './steelTileCourseAudit';
 import {computeTilesLathsBOM} from './tilesLathsCalc';
 const rate=v=>v==null||v===''||!Number.isFinite(Number(v))||Number(v)<0?null:Number(v);
@@ -13,6 +13,23 @@ export function buildGableTilingAudit({geometry:g,materials:m={},productId='brit
  const result=calculateRoofTiling({facets,product:productId});
  if(result.errors.length)return fail(result.errors.join(' '));
  const sequence=steel?buildSteelTileCourseAudit({automaticRoofTiling:{productId,result},minimumStarterMM:200}):null;
+ const glass=g.fixedGlazing?.openings??[];
+ if(glass.length){
+  const perTile=result.tileQuantityOrdered?result.fixingQuantity/result.tileQuantityOrdered:0;
+  for(const row of result.facets){
+   const openings=glass.filter(unit=>row.facet.id===`gable-${unit.facetId}`);
+   const width=openings.reduce((sum,unit)=>sum+unit.widthMM,0);
+   const deduction=calculateOpeningTileDeduction({openings,product:productId,pitchDeg:g.pitchDeg});
+   row.tileQuantityRaw=Math.max(0,row.tileQuantityRaw-deduction);
+   row.lathRows=row.lathRows.map(lath=>({...lath,widthMM:Math.max(0,lath.widthMM-width)}));
+   row.lathLengthMM=row.lathRows.reduce((sum,lath)=>sum+lath.widthMM,0);
+  }
+  result.tileQuantityRaw=result.facets.reduce((sum,row)=>sum+row.tileQuantityRaw,0);
+  result.tileQuantityRounded=Math.ceil(result.tileQuantityRaw);
+  result.tileQuantityOrdered=result.tileQuantityRounded+result.orderAllowanceTiles;
+  result.lathLengthMM=result.facets.reduce((sum,row)=>sum+row.lathLengthMM,0);
+  result.fixingQuantity=result.tileQuantityOrdered*perTile;
+ }
  const mainTiles=result.tileQuantityOrdered;
  const ridgeMM=(g.manufacturingProjectionMM??g.externalProjectionMM),ridgeLathM=steel?2*ridgeMM/1000:0;
  const fieldLathM=result.lathLengthMM/1000;
