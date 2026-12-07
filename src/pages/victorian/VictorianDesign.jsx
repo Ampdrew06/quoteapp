@@ -102,6 +102,14 @@ export function VictorianDesignContent({five=false}={}){
  const collapsed=inputs.quoteDisplayed&&g.valid&&q.valid&&(admin||!!String(inputs.deliveryPostcode||'').trim())&&!quoteInputsExpanded;
  const field=(label,name,type='number',placeholder)=><label>{label}<input aria-label={label} placeholder={placeholder} type={type} min={type==='number'?0:undefined} step={type==='number'?'0.1':undefined} value={name==='pitchDeg'&&g.valid&&inputs.maxFinishedHeightMM?Number(g.pitchDeg.toFixed(3)):inputs[name]??''} onChange={e=>update(name,e.target.value)} style={fieldStyle}/></label>;
  const select=(label,name,options)=><label>{label}<select aria-label={label} value={inputs[name]} onChange={e=>update(name,e.target.value)} style={fieldStyle}>{options.map(o=><option key={Array.isArray(o)?o[0]:o} value={Array.isArray(o)?o[0]:o}>{Array.isArray(o)?o[1]:o}</option>)}</select></label>;
+ const sideRestricted=inputs.sideSoffitMode==='specified';
+ const soffitChoice=inputs.sideSoffitMode==='none'?'none':
+  sideRestricted||inputs.soffitMode==='specified'||Number(inputs.soffitMM??150)!==150?'custom':'automatic';
+ const changeSoffitChoice=choice=>setInputs(old=>({...old,
+  sideSoffitMode:choice==='none'?'none':'automatic',
+  soffitMode:choice==='custom'?'specified':'standard',
+  soffitMM:choice==='none'?0:choice==='custom'&&soffitChoice!=='none'?old.soffitMM??150:150,
+ }));
  const ventPanel=<fieldset style={{margin:'14px 0 0',minWidth:0,border:'1px solid #d1d5db',borderRadius:8,padding:12,background:'#fff'}}>
   <legend>Roof vents</legend>
   <label style={{display:'block',maxWidth:280}}>Facet
@@ -132,16 +140,29 @@ export function VictorianDesignContent({five=false}={}){
  {select('Tile colour','tileColour',tileColoursFor(inputs.tileProductId,inputs.tileColour))}
  <MetrotileCarriageField admin={admin} inputs={inputs} update={update}/>
  {select('Fascia / Soffit colour','fasciaColour',['White','Rosewood','Black','Anthracite','Light Oak','Cream','Foiled (unspecified)'])}
- {inputs.sideSoffitMode==='specified'||inputs.sideSoffitMode==='none'?<label>Soffit to Front (mm)<input style={fieldStyle} disabled value={g.valid?g.soffitMM:''}/></label>:field('Soffit to Front (mm)','soffitMM')}
+ <div>
+  <label>Soffit<select style={fieldStyle} value={soffitChoice} onChange={event=>changeSoffitChoice(event.target.value)}>
+   <option value="automatic">150 - Automatic</option>
+   <option value="none">No Soffit</option>
+   <option value="custom">Custom</option>
+  </select></label>
+  {soffitChoice==='custom'&&<>
+   <label>Custom soffit measured at<select style={fieldStyle} value={sideRestricted?'side':'front'}
+    onChange={event=>{
+     const side=event.target.value==='side';
+     setInputs(old=>({...old,sideSoffitMode:side?'specified':'automatic',soffitMode:'specified',
+      ...(side?{specifiedSideSoffitMM:old.specifiedSideSoffitMM||old.soffitMM||150}:{})}));
+    }}>
+    <option value="front">Front</option><option value="side">Side limit</option>
+   </select></label>
+   {sideRestricted?field('Required side soffit (mm)','specifiedSideSoffitMM','number','e.g. 80'):
+    <label>Custom front soffit (mm)<input type="number" min="0" step="0.1" style={fieldStyle} value={inputs.soffitMM}
+     onChange={event=>{const soffitMM=event.target.value;setInputs(old=>({...old,soffitMM,soffitMode:'specified'}));}}/></label>}
+  </>}
+ </div>
  {select('Gutter profile','gutterProfile',[['square','Square'],['ogee','Ogee'],['round','Round']])}{select('Gutter colour','gutterColour',['White','Black','Anthracite','Brown'])}
  {field('Pitch (degrees)','pitchDeg')}{field('Max Finished Height (mm)','maxFinishedHeightMM','number','Optional')}
- <section className="vd-specific"><h2>Victorian Configuration</h2><div className="vd-grid">
- {select('Soffit requirement','sideSoffitMode',[['automatic','Automatic'],['specified','Soffit restriction to side'],['none','No soffit']])}
- {inputs.sideSoffitMode==='specified'&&field('Required side soffit (mm)','specifiedSideSoffitMM','number','e.g. 80')}
- {inputs.sideSoffitMode==='automatic'&&inputs.soffitMode==='specified'&&<p style={{fontSize:12}}>Saved/custom soffit: specified site envelope.</p>}</div>
- {admin&&<p><label style={{display:'flex',alignItems:'center',gap:8}}><input type="checkbox" disabled style={{display:'inline',width:'auto'}}/> Adjust front pitch (admin) · pending</label></p>}
- <p style={{fontSize:12,color:'#555'}}>{five?(g.customFacetGeometry?'5-facet Victorian · best-fit survey applied.':'5-facet Victorian · standard150° corners.')+' Six hips at the boss; additional front supports are jack rafters. Both side soffits use the same requirement;':(g.customFacetGeometry?'3-facet Victorian · custom facet geometry applied. Both side soffits use the same requirement;':'3-facet Victorian · standard135° corners. Both side soffits use the same requirement;')} Standard corners use equal facet pitches; best-fit surveys calculate individual facet pitches.</p>{five&&ventPanel}</section>
- {!five&&<div style={{gridColumn:'1 / -1'}}><RoofOptionsPanel title="Glazing Options">
+ <div style={{gridColumn:'1 / -1'}}><RoofOptionsPanel title="Glazing Options">
   <div className="vd-glazing">
    <fieldset style={{minWidth:0,border:'1px solid #d1d5db',borderRadius:8,padding:12,margin:'14px 0 0'}}>
     <legend>Fixed glazing</legend>
@@ -169,8 +190,8 @@ export function VictorianDesignContent({five=false}={}){
    </fieldset>
    {ventPanel}
   </div>
- </RoofOptionsPanel></div>}
- <div className={five?undefined:'vd-contact'} style={five?{display:'contents'}:undefined}>
+ </RoofOptionsPanel></div>
+ <div className="vd-contact">
  {field('Delivery postcode','deliveryPostcode','text')}{field('Customer reference','customerReference','text','e.g. SMITH')}
  </div>
  </div><div style={{marginTop:12}}>

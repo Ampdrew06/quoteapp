@@ -20,6 +20,7 @@ export default function VictorianFacetGeometryEditor({inputs,materials,onChange,
  const fit=g.customFacetGeometry;
  return <details style={{margin:'14px 0',padding:12,border:'1px solid #94a3b8',borderRadius:8,background:'#f8fafc'}}>
   <summary style={{fontWeight:700,cursor:'pointer'}}>Edit facet geometry — admin</summary>
+  <p><label><input type="checkbox" disabled/> Adjust front pitch (pending)</label></p>
   <p>Internal plan dimensions. Rear corners stay square, sides stay parallel and the front stays parallel to the house wall. Best-fit survey mode allows individual facet pitches to change. {five?'All seven measured lengths are fitted; a solution close to the standard outline is preferred where the survey permits several shapes.':'Equal-pitch modes remain available.'}</p>
   <label>Geometry input method<select aria-label="Geometry input method" value={draft.mode} onChange={e=>update('mode',e.target.value)} style={{display:'block',width:'100%',padding:7,margin:'6px 0 12px'}}><option value="survey">Best-fit survey — allow different pitches</option>{!five&&<><option value="lengths">Measured facet lengths</option><option value="angles">Side corner angles</option></>}</select></label>
   <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))',gap:10}}>

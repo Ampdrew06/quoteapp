@@ -1,3 +1,4 @@
+import {dryValleyKit} from '../lib/Calculations/dryValleyTakeoff';
 import { fixedGlazingFittings, fixedGlazingMarginKey, fixedGlazingRates } from "../lib/fixedGlazingOptions";
 import { fixedGlazingPriceKey } from '../lib/Calculations/manualFixedGlazing';
 // NOTE:
@@ -1215,6 +1216,7 @@ setHasUnsavedChanges(false);
         ["Touch-up kit (£ each)", "metrotile_touchup_kit_price_each"],
         ["Gable end cap (£ each)", "metrotile_gable_end_cap_price_each"], ["Two-part verge (£ each)", "metrotile_verge_trim_price_each"],
         ["135° hip end cap (£ each)", "metrotile_hip_end_cap_135_price_each"],
+        ["Dry Valley (3 m kit, £ each)", dryValleyKit.priceKey],
       ]],
       ["Tapco", [
         ["Dry verge (£ each)", "tapco_dry_verge_price_each"], ["Tile price (£ each)", "tapco_tile_price_each"], ["Tile weight (kg each)", "tapco_tile_weight_kg_each"],
@@ -1229,7 +1231,7 @@ setHasUnsavedChanges(false);
         {fields.map(([label, key]) => (
           <label key={key} style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,marginBottom:6}}>
             {label}
-            <input type="number" min="0" step="any" value={m[key] ?? ""} onChange={e=>set(key,e.target.value===''?'':Number(e.target.value))} style={{width:90}}/>
+            <input type="number" min="0" step="any" value={m[key] ?? (key===dryValleyKit.priceKey?dryValleyKit.defaultPriceGBP:"")} onChange={e=>set(key,e.target.value===''?'':Number(e.target.value))} style={{width:90}}/>
           </label>
         ))}
       </div>

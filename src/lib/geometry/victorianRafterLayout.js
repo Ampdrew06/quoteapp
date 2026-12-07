@@ -103,7 +103,7 @@ export function applyVictorianRafterLayout({geometry:g,inputs,jackAt}) {
   });
  }
  const geometry={...g,valid:errors.length===0,errors,layout,intermediateBars,jackRafters,vents:{openings,unplaced,lockedByFacet}};
- if(geometry.valid&&g.frontFacetCount===3){
+ if(geometry.valid){
   const units=Array.isArray(inputs.victorianFixedGlazing)?inputs.victorianFixedGlazing:[];
   geometry.fixedGlazing=buildVictorianFixedGlazing(geometry,units);
  }

@@ -1,3 +1,4 @@
+import {buildVictorianFixedGlazing} from './victorianFixedGlazing';
 import {combinationFacetEaves} from './combinationFacetEaves';
 import {resolveCombinationFacetGeometry,combinationVictorianSpecification} from './combinationFacetGeometry';
 import {applyCombinationRafterLayout} from './combinationRafterLayout';
@@ -10,7 +11,7 @@ const distance=(a,b)=>Math.hypot(a.xMM-b.xMM,a.yMM-b.yMM);
 export function buildCombinationGeometry({inputs={},materials={}}={}){
  const left=inputs.leftSide??'edwardian',right=inputs.rightSide??'victorian';
  if(![left,right].every(s=>['edwardian','victorian'].includes(s)))return {valid:false,errors:['Choose Edwardian or Victorian for each side.']};
- const clean={widthMM:inputs.widthMM,projMM:inputs.projMM,pitchDeg:inputs.pitchDeg??25,frameThicknessMM:Number(inputs.frameThicknessMM??70),soffitMM:inputs.soffitMM??150,maxFinishedHeightMM:inputs.maxFinishedHeightMM,ridgeMode:'automatic'};
+ const clean={widthMM:inputs.widthMM,projMM:inputs.projMM,pitchDeg:inputs.pitchDeg??25,frameThicknessMM:Number(inputs.frameThicknessMM??70),soffitMM:inputs.soffitMM??150,soffitMode:inputs.soffitMode,sideSoffitMode:inputs.sideSoffitMode,specifiedSideSoffitMM:inputs.specifiedSideSoffitMM,maxFinishedHeightMM:inputs.maxFinishedHeightMM,ridgeMode:'automatic'};
  const bothEdwardian=left==='edwardian'&&right==='edwardian';
  const spec=inputs.combinationFacetGeometry;
  const fitted=spec?resolveCombinationFacetGeometry({widthMM:clean.widthMM,projectionMM:clean.projMM,leftSide:left,rightSide:right,specification:spec}):null;
@@ -37,5 +38,9 @@ export function buildCombinationGeometry({inputs={},materials={}}={}){
  const cornerAnglesDeg=corners.map((b,i)=>{const a=internalOutline[i],c2=internalOutline[i+2],u=distance(a,b),v=distance(c2,b);return Math.acos(Math.max(-1,Math.min(1,((a.xMM-b.xMM)*(c2.xMM-b.xMM)+(a.yMM-b.yMM)*(c2.yMM-b.yMM))/(u*v))))*180/Math.PI;});
  const nominalCornerAnglesDeg=left===right?(left==='victorian'?[135,135,135,135]:[90,90]):left==='victorian'?[135,135,90]:[90,135,135];
  const geometry={...(survey?{facetEaves:eaves.rows,variablePitchPricingValidated:true}:{}),...(fitted?{appliedFacetGeometry:fitted,customFacetGeometry:fitted,adjustedAngles:cornerAnglesDeg.some((a,i)=>Math.abs(a-nominalCornerAnglesDeg[i])>1e-7)}:{}),nominalCornerAnglesDeg,valid:true,errors:[],frameMM:reference.frameMM,widthMM:w,projectionMM:p,pitchDeg:reference.pitchDeg,finishedHeightMM:reference.finishedHeightMM,ridge,riseMM:reference.riseMM,internalOutline,externalOutline,facets,cornerAnglesDeg,hips:corners.map(end=>({start:ridge,end})),externalWidthMM:Math.max(...externalOutline.map(a=>a.xMM))-Math.min(...externalOutline.map(a=>a.xMM)),externalProjectionMM:Math.max(...externalOutline.map(a=>a.yMM)),leftSide:left,rightSide:right};
- return applyCombinationRafterLayout(geometry,reference,inputs);
+ const framed=applyCombinationRafterLayout(geometry,reference,inputs);
+ if(!framed.valid)return framed;
+ const glazingInputs={...framed,intermediateBars:[],jackRafters:framed.rafters};
+ const units=Array.isArray(inputs.combinationFixedGlazing)?inputs.combinationFixedGlazing:[];
+ return {...framed,fixedGlazing:buildVictorianFixedGlazing(glazingInputs,units)};
 }

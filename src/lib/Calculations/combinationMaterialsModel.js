@@ -48,7 +48,7 @@ export function buildCombinationMaterialsModel({inputs={},materials={}}={}){
   const model=family==='edwardian'?buildEdwardianMaterialsReconciliation({inputs:referenceInputs,materials}):buildVictorianMaterialsReconciliation({geometry:buildVictorianGeometry({inputs:referenceInputs,materials}),materials,...options});
   return {...model,comparisonStyle:family,geometry:g};
  }
- const template=buildVictorianGeometry({inputs:{widthMM:inputs.widthMM,projMM:inputs.projMM,pitchDeg:inputs.pitchDeg??25,soffitMM:inputs.soffitMM??150,frameThicknessMM:Number(inputs.frameThicknessMM??70),maxFinishedHeightMM:inputs.maxFinishedHeightMM},materials});
+ const template=buildVictorianGeometry({inputs:{widthMM:inputs.widthMM,projMM:inputs.projMM,pitchDeg:inputs.pitchDeg??25,soffitMM:inputs.soffitMM??150,soffitMode:inputs.soffitMode,sideSoffitMode:inputs.sideSoffitMode,specifiedSideSoffitMM:inputs.specifiedSideSoffitMM,frameThicknessMM:Number(inputs.frameThicknessMM??70),maxFinishedHeightMM:inputs.maxFinishedHeightMM},materials});
  if(!template.valid)return {valid:false,errors:template.errors,sections:{}};
  // The mixed template has three hips and four eaves facets. Carry only shared
  // construction metadata, replacing all polygon, corner and member quantities.

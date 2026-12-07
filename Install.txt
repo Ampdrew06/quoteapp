@@ -1,0 +1,16 @@
+Edwardian P-Shape geometry preview
+
+Copy src into QuoteApp. The archive contains new preview files and the
+P-Shape geometry and Dry Valley modules from the earlier updates.
+
+In src/app/routes.js add this import alongside the other design pages:
+
+import EdwardianPShapeDesign from '../pages/edwardian-p/EdwardianPShapeDesign';
+
+Add this route inside <Routes>, alongside the other /quote design routes:
+
+<Route path="/quote/edwardian-p" element={<EdwardianPShapeDesign />} />
+
+Run the app, sign in as admin, and open /quote/edwardian-p on the app's
+local address. The reference roof loads automatically. The Home tile can
+stay Coming Soon during geometry review.
