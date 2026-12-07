@@ -1,11 +1,8 @@
+import {buildVictorianFixedGlazing} from './victorianFixedGlazing';
 import {resolveVictorianHippedFacetVents} from './victorianHippedVentLayout';
 import {resolveEdwardianVents} from './edwardianVentLayout';
 import {resolveLeanToRafterLayout} from './leanToRafterLayout';
 import {resolveEdwardianRearTrusses} from './edwardianSideLayout';
-
-export function victorianConnectionAt(connections,position){
- return connections?.find(row=>Math.abs(row.positionMM-position)<0.001)?.connection;
-}
 
 export function applyVictorianRafterLayout({geometry:g,inputs,jackAt}) {
  const errors=[];
@@ -45,17 +42,9 @@ export function applyVictorianRafterLayout({geometry:g,inputs,jackAt}) {
  for(const [i,f] of g.facets.entries()){
   const side=i===0?'left':i===g.facets.length-1?'right':null;
   let positions=side?inputs.victorianSideJackPositionsMM?.[side]:inputs.victorianFacetPositionsMM?.[f.id];
-  const connections=!side&&g.frontFacetCount===3?inputs.victorianRafterConnections?.[f.id]:undefined;
-  const connectionAt=position=>victorianConnectionAt(connections,position);
-  if(connections?.length&&positions==null){
-   positions=[...intermediateBars,...jackRafters].filter(r=>r.facetId===f.id).map(r=>r.positionMM).sort((a,b)=>a-b);
-  }
   if(!side&&selections[f.id]){
    const existing=[...intermediateBars,...jackRafters].filter(r=>r.facetId===f.id).map(r=>r.positionMM);
-   const protectedCentres=[...new Set([
-    ...intermediateBars.filter(r=>r.facetId===f.id&&connectionAt(r.positionMM)!=='jack').map(r=>r.positionMM),
-    ...(positions??[]).filter(position=>connectionAt(position)==='boss'),
-   ])];
+   const protectedCentres=intermediateBars.filter(r=>r.facetId===f.id).map(r=>r.positionMM);
    const ridgeAlong=((g.ridge.xMM-f.start.xMM)*(f.end.xMM-f.start.xMM)+
     (g.ridge.yMM-f.start.yMM)*(f.end.yMM-f.start.yMM))/f.internalLengthMM;
    const clearOpening=({left,right,low,high})=>protectedCentres.every(centre=>{
@@ -84,16 +73,9 @@ export function applyVictorianRafterLayout({geometry:g,inputs,jackAt}) {
    const facetPosition=side==='right'?f.internalLengthMM-positionMM:positionMM;
    const id=`M${i+1}.${n+1}`;
    // Retain the existing central boss-rafter arrangement on front facets
-   // using that manufacturing method. The best-fit plan also uses a midpoint boss on wide facets.
-   const bossAligned=g.frontFacetCount===3&&!side&&(g.customFacetGeometry?.mode==='survey'||f.internalLengthMM<=2*g.maxSupportSpacingMM+1e-7)&&Math.abs(facetPosition-f.internalLengthMM/2)<0.01;
-   const connection=connectionAt(positionMM);
-   if(connection==='boss'||(bossAligned&&connection!=='jack')){
-    const fraction=facetPosition/f.internalLengthMM;
-    intermediateBars.push({id,facetId:f.id,positionMM:facetPosition,start:g.ridge,connection:connection==='boss'?'boss':undefined,end:{
-     xMM:f.start.xMM+(f.end.xMM-f.start.xMM)*fraction,
-     yMM:f.start.yMM+(f.end.yMM-f.start.yMM)*fraction,
-    }});
-   }
+   // using that manufacturing method. Wider facets retain hip-connected jacks.
+   const bossAligned=g.frontFacetCount===3&&!side&&f.internalLengthMM<=2*g.maxSupportSpacingMM+1e-7&&Math.abs(facetPosition-f.internalLengthMM/2)<0.01;
+   if(bossAligned)intermediateBars.push({id,facetId:f.id,positionMM:facetPosition,start:g.ridge,end:{xMM:(f.start.xMM+f.end.xMM)/2,yMM:(f.start.yMM+f.end.yMM)/2}});
    else {
     const member=jackAt(f,facetPosition/f.internalLengthMM,id);
     if(member&&g.frontFacetCount===5&&(Math.abs(facetPosition-f.internalLengthMM/2)<0.1||Math.hypot(member.start.xMM-g.ridge.xMM,member.start.yMM-g.ridge.yMM)<1e-6))errors.push(`${f.label}: move the jack off the facet centre so it connects to a hip, clear of the boss.`);
@@ -101,5 +83,10 @@ export function applyVictorianRafterLayout({geometry:g,inputs,jackAt}) {
    }
   });
  }
- return {...g,valid:errors.length===0,errors,layout,intermediateBars,jackRafters,vents:{openings,unplaced,lockedByFacet}};
+ const geometry={...g,valid:errors.length===0,errors,layout,intermediateBars,jackRafters,vents:{openings,unplaced,lockedByFacet}};
+ if(geometry.valid&&g.frontFacetCount===3){
+  const units=Array.isArray(inputs.victorianFixedGlazing)?inputs.victorianFixedGlazing:[];
+  geometry.fixedGlazing=buildVictorianFixedGlazing(geometry,units);
+ }
+ return geometry;
 }

@@ -1,3 +1,5 @@
+import RoofOptionsPanel from '../../components/RoofOptionsPanel';
+import {fixedGlassOptions} from '../../lib/fixedGlazingOptions';
 import RoofVentOptions from '../../components/RoofVentOptions';
 import MetrotileCarriageField from '../../components/MetrotileCarriageField';
 import CustomerPicker from '../../components/CustomerPicker';
@@ -39,6 +41,12 @@ export function VictorianDesignContent({five=false}={}){
  const update=(name,value)=>{if(name==='deliveryPostcode'){request.current++;setBusy(false);setMessage('');}setInputs(old=>updateInputs(old,name,value));};
  const g=geometryBuilder({inputs,materials}),customer=customers.find(c=>c.id===inputs.selectedCustomerId)||(!admin&&getCurrentCustomer()?.id===inputs.selectedCustomerId?getCurrentCustomer():null);
  const [ventFacet,setVentFacet]=useState('');
+ const [glassBay,setGlassBay]=useState('');
+ const [glassKey,setGlassKey]=useState('glazing_fixed_ambi_neutral_12');
+ const glass=g.fixedGlazing;
+ const units=Array.isArray(inputs.victorianFixedGlazing)?inputs.victorianFixedGlazing:[];
+ const bay=glass?.candidates.find(item=>String(item.bayNumber)===glassBay);
+
  const ventQuantities=inputs.victorianVentQuantities??{};
  const facetOptions=new Map((g.facets??[]).map(facet=>[facet.id,facet.label]));
  for(const id of Object.keys(ventQuantities))if(!facetOptions.has(id))facetOptions.set(id,id);
@@ -70,8 +78,8 @@ export function VictorianDesignContent({five=false}={}){
   finally{if(id===request.current)setBusy(false);}
  };
  const quote=()=>{if(!admin&&!String(inputs.deliveryPostcode||'').trim()){setQuoteInputsExpanded(true);setMessage('Enter a delivery postcode before quoting.');return;}setQuoteInputsExpanded(!(g.valid&&q.valid));setInputs(old=>({...old,quoteDisplayed:true}));if(q.valid&&!q.distanceReady&&String(inputs.deliveryPostcode||'').trim())lookup();if(g.valid&&q.valid)setTimeout(()=>document.getElementById('victorian-quote-edit-toggle')?.scrollIntoView({behavior:'smooth',block:'start'}),0);};
- const newQuote=()=>{setQuoteInputsExpanded(false);request.current++;setBusy(false);setMessage('');clearActiveDesignRecord();setInputs(bindCustomer(normalize({},getCurrentCustomer()?.id||'retail')));};
- const reset=()=>{setQuoteInputsExpanded(false);request.current++;setBusy(false);setMessage('');if(restoreActiveDesignRecord(family))setInputs(bindCustomer(normalize(readActiveDesignRecord(family).inputs_json)));else newQuote();};
+ const newQuote=()=>{setGlassBay('');setGlassKey('glazing_fixed_ambi_neutral_12');setQuoteInputsExpanded(false);request.current++;setBusy(false);setMessage('');clearActiveDesignRecord();setInputs(bindCustomer(normalize({},getCurrentCustomer()?.id||'retail')));};
+ const reset=()=>{setGlassBay('');setGlassKey('glazing_fixed_ambi_neutral_12');setQuoteInputsExpanded(false);request.current++;setBusy(false);setMessage('');if(restoreActiveDesignRecord(family))setInputs(bindCustomer(normalize(readActiveDesignRecord(family).inputs_json)));else newQuote();};
  const save=async(asNew=false)=>{
   asNew=asNew===true;
   if(!q.ready||busy)return;
@@ -94,23 +102,7 @@ export function VictorianDesignContent({five=false}={}){
  const collapsed=inputs.quoteDisplayed&&g.valid&&q.valid&&(admin||!!String(inputs.deliveryPostcode||'').trim())&&!quoteInputsExpanded;
  const field=(label,name,type='number',placeholder)=><label>{label}<input aria-label={label} placeholder={placeholder} type={type} min={type==='number'?0:undefined} step={type==='number'?'0.1':undefined} value={name==='pitchDeg'&&g.valid&&inputs.maxFinishedHeightMM?Number(g.pitchDeg.toFixed(3)):inputs[name]??''} onChange={e=>update(name,e.target.value)} style={fieldStyle}/></label>;
  const select=(label,name,options)=><label>{label}<select aria-label={label} value={inputs[name]} onChange={e=>update(name,e.target.value)} style={fieldStyle}>{options.map(o=><option key={Array.isArray(o)?o[0]:o} value={Array.isArray(o)?o[0]:o}>{Array.isArray(o)?o[1]:o}</option>)}</select></label>;
- return <><VictorianNavigation five={five}/><main className="vd"><h1>Timberlite {five?'5 Facet Victorian':'Victorian'}</h1><p style={{color:'#555',marginTop:0,marginBottom:14}}>Enter your sizes and options below. We’ll show a plan preview and your price. Frame thickness is defaulted to 70mm, please confirm this when ordering.</p>
- <section className="vd-card"><fieldset disabled={busy} style={{border:0,padding:0,margin:0,minWidth:0}}>{inputs.quoteDisplayed&&g.valid&&q.valid&&(admin||!!String(inputs.deliveryPostcode||'').trim())&&<button id="victorian-quote-edit-toggle" type="button" aria-expanded={quoteInputsExpanded} aria-controls="victorian-quote-input-fields" onClick={()=>setQuoteInputsExpanded(open=>!open)} style={{width:'100%',background:'#0f766e',border:'1px solid #0f766e',borderRadius:10,color:'#fff',padding:'10px 14px',fontWeight:600,cursor:'pointer',marginBottom:quoteInputsExpanded?14:0}}>Edit {quoteInputsExpanded?'▴':'▾'}</button>}
- <div id="victorian-quote-input-fields" hidden={collapsed}><div className="vd-grid">
- {field('Width (internal, mm)','widthMM','number','e.g. 3800')}{field('Projection (internal, mm)','projMM','number','e.g. 4200')}
- {select('Tile system','tileProductId',[['britmetShingle','Britmet'],['metrotileShingle','Metrotile'],['liteSlate','LiteSlate'],['tapcoSlate','TapcoSlate']].filter(([id])=>admin||!['metrotileShingle','tapcoSlate'].includes(id)||id===inputs.tileProductId))}
- {select('Tile colour','tileColour',tileColoursFor(inputs.tileProductId,inputs.tileColour))}
- <MetrotileCarriageField admin={admin} inputs={inputs} update={update}/>
- {select('Fascia / Soffit colour','fasciaColour',['White','Rosewood','Black','Anthracite','Light Oak','Cream','Foiled (unspecified)'])}
- {inputs.sideSoffitMode==='specified'||inputs.sideSoffitMode==='none'?<label>Soffit to Front (mm)<input style={fieldStyle} disabled value={g.valid?g.soffitMM:''}/></label>:field('Soffit to Front (mm)','soffitMM')}
- {select('Gutter profile','gutterProfile',[['square','Square'],['ogee','Ogee'],['round','Round']])}{select('Gutter colour','gutterColour',['White','Black','Anthracite','Brown'])}
- {field('Pitch (degrees)','pitchDeg')}{field('Max Finished Height (mm)','maxFinishedHeightMM','number','Optional')}
- <section className="vd-specific"><h2>Victorian Configuration</h2><div className="vd-grid">
- {select('Soffit requirement','sideSoffitMode',[['automatic','Automatic'],['specified','Soffit restriction to side'],['none','No soffit']])}
- {inputs.sideSoffitMode==='specified'&&field('Required side soffit (mm)','specifiedSideSoffitMM','number','e.g. 80')}
- {inputs.sideSoffitMode==='automatic'&&inputs.soffitMode==='specified'&&<p style={{fontSize:12}}>Saved/custom soffit: specified site envelope.</p>}</div>
- {admin&&<p><label style={{display:'flex',alignItems:'center',gap:8}}><input type="checkbox" disabled style={{display:'inline',width:'auto'}}/> Adjust front pitch (admin) · pending</label></p>}
- <p style={{fontSize:12,color:'#555'}}>{five?(g.customFacetGeometry?'5-facet Victorian · best-fit survey applied.':'5-facet Victorian · standard150° corners.')+' Six hips at the boss; additional front supports are jack rafters. Both side soffits use the same requirement;':(g.customFacetGeometry?'3-facet Victorian · custom facet geometry applied. Both side soffits use the same requirement;':'3-facet Victorian · standard135° corners. Both side soffits use the same requirement;')} Standard corners use equal facet pitches; best-fit surveys calculate individual facet pitches.</p><fieldset style={{margin:'14px 0 0',minWidth:0,border:'1px solid #d1d5db',borderRadius:8,padding:12,background:'#fff'}}>
+ const ventPanel=<fieldset style={{margin:'14px 0 0',minWidth:0,border:'1px solid #d1d5db',borderRadius:8,padding:12,background:'#fff'}}>
   <legend>Roof vents</legend>
   <label style={{display:'block',maxWidth:280}}>Facet
    <select value={activeVentFacet} onChange={e=>setVentFacet(e.target.value)} style={fieldStyle}>
@@ -131,8 +123,56 @@ export function VictorianDesignContent({five=false}={}){
     })}/>
   </div>}
   {q.ventPricing?.count>0&&<p>{q.ventPricing.specification} · £{q.ventPricing.net.toFixed(2)} ex VAT</p>}
- </fieldset></section>
+ </fieldset>;
+ return <><VictorianNavigation five={five}/><main className="vd"><h1>Timberlite {five?'5 Facet Victorian':'Victorian'}</h1><p style={{color:'#555',marginTop:0,marginBottom:14}}>Enter your sizes and options below. We’ll show a plan preview and your price. Frame thickness is defaulted to 70mm, please confirm this when ordering.</p>
+ <section className="vd-card"><fieldset disabled={busy} style={{border:0,padding:0,margin:0,minWidth:0}}>{inputs.quoteDisplayed&&g.valid&&q.valid&&(admin||!!String(inputs.deliveryPostcode||'').trim())&&<button id="victorian-quote-edit-toggle" type="button" aria-expanded={quoteInputsExpanded} aria-controls="victorian-quote-input-fields" onClick={()=>setQuoteInputsExpanded(open=>!open)} style={{width:'100%',background:'#0f766e',border:'1px solid #0f766e',borderRadius:10,color:'#fff',padding:'10px 14px',fontWeight:600,cursor:'pointer',marginBottom:quoteInputsExpanded?14:0}}>Edit {quoteInputsExpanded?'▴':'▾'}</button>}
+ <div id="victorian-quote-input-fields" hidden={collapsed}><div className="vd-grid">
+ {field('Width (internal, mm)','widthMM','number','e.g. 3800')}{field('Projection (internal, mm)','projMM','number','e.g. 4200')}
+ {select('Tile system','tileProductId',[['britmetShingle','Britmet'],['metrotileShingle','Metrotile'],['liteSlate','LiteSlate'],['tapcoSlate','TapcoSlate']].filter(([id])=>admin||!['metrotileShingle','tapcoSlate'].includes(id)||id===inputs.tileProductId))}
+ {select('Tile colour','tileColour',tileColoursFor(inputs.tileProductId,inputs.tileColour))}
+ <MetrotileCarriageField admin={admin} inputs={inputs} update={update}/>
+ {select('Fascia / Soffit colour','fasciaColour',['White','Rosewood','Black','Anthracite','Light Oak','Cream','Foiled (unspecified)'])}
+ {inputs.sideSoffitMode==='specified'||inputs.sideSoffitMode==='none'?<label>Soffit to Front (mm)<input style={fieldStyle} disabled value={g.valid?g.soffitMM:''}/></label>:field('Soffit to Front (mm)','soffitMM')}
+ {select('Gutter profile','gutterProfile',[['square','Square'],['ogee','Ogee'],['round','Round']])}{select('Gutter colour','gutterColour',['White','Black','Anthracite','Brown'])}
+ {field('Pitch (degrees)','pitchDeg')}{field('Max Finished Height (mm)','maxFinishedHeightMM','number','Optional')}
+ <section className="vd-specific"><h2>Victorian Configuration</h2><div className="vd-grid">
+ {select('Soffit requirement','sideSoffitMode',[['automatic','Automatic'],['specified','Soffit restriction to side'],['none','No soffit']])}
+ {inputs.sideSoffitMode==='specified'&&field('Required side soffit (mm)','specifiedSideSoffitMM','number','e.g. 80')}
+ {inputs.sideSoffitMode==='automatic'&&inputs.soffitMode==='specified'&&<p style={{fontSize:12}}>Saved/custom soffit: specified site envelope.</p>}</div>
+ {admin&&<p><label style={{display:'flex',alignItems:'center',gap:8}}><input type="checkbox" disabled style={{display:'inline',width:'auto'}}/> Adjust front pitch (admin) · pending</label></p>}
+ <p style={{fontSize:12,color:'#555'}}>{five?(g.customFacetGeometry?'5-facet Victorian · best-fit survey applied.':'5-facet Victorian · standard150° corners.')+' Six hips at the boss; additional front supports are jack rafters. Both side soffits use the same requirement;':(g.customFacetGeometry?'3-facet Victorian · custom facet geometry applied. Both side soffits use the same requirement;':'3-facet Victorian · standard135° corners. Both side soffits use the same requirement;')} Standard corners use equal facet pitches; best-fit surveys calculate individual facet pitches.</p>{five&&ventPanel}</section>
+ {!five&&<div style={{gridColumn:'1 / -1'}}><RoofOptionsPanel title="Glazing Options">
+  <div className="vd-glazing">
+   <fieldset style={{minWidth:0,border:'1px solid #d1d5db',borderRadius:8,padding:12,margin:'14px 0 0'}}>
+    <legend>Fixed glazing</legend>
+    {!!glass?.candidates.length&&<VictorianCustomerPlan geometry={g} showSurvey={false}
+      selectedGlassBay={bay?.bayNumber} onSelectGlassBay={number=>setGlassBay(String(number))}/>}
+    <label>Bay<select style={fieldStyle} value={bay?glassBay:''} onChange={event=>setGlassBay(event.target.value)}>
+     <option value="">{!g.valid?'Enter roof dimensions':glass?.candidates.length?'Select a bay':'No matching 665 mm bay'}</option>
+     {(g.facets??[]).filter(f=>glass?.candidates.some(c=>c.facetId===f.id)).map(f=><optgroup key={f.id} label={f.label}>
+      {glass.candidates.filter(item=>item.facetId===f.id).map(item=><option key={item.bayNumber} value={item.bayNumber}>B{item.bayNumber}</option>)}
+     </optgroup>)}
+    </select></label>
+    <label>Glass specification<select style={fieldStyle} value={glassKey} onChange={event=>setGlassKey(event.target.value)}>
+     {fixedGlassOptions.map(item=><option key={item.key} value={item.key}>600 mm · {item.label}</option>)}
+    </select></label>
+    <button type="button" disabled={!bay} onClick={()=>{
+     update('victorianFixedGlazing',[...units,{facetId:bay.facetId,centreMM:bay.centreMM,glassKey}]);
+     setGlassBay('');
+    }}>Add unit</button>
+    {units.map((unit,index)=>{
+     const opening=glass?.openings.find(item=>item.facetId===unit.facetId&&item.centreMM===unit.centreMM);
+     return <p key={index}>{opening?`B${opening.bayNumber} · ${opening.finish}`:`Unit ${index+1}`}{' '}
+      <button type="button" onClick={()=>update('victorianFixedGlazing',units.filter((_,i)=>i!==index))}>Remove unit</button></p>;
+    })}
+    {!!glass?.errors.length&&<p role="alert">{glass.errors.join(' ')}</p>}
+   </fieldset>
+   {ventPanel}
+  </div>
+ </RoofOptionsPanel></div>}
+ <div className={five?undefined:'vd-contact'} style={five?{display:'contents'}:undefined}>
  {field('Delivery postcode','deliveryPostcode','text')}{field('Customer reference','customerReference','text','e.g. SMITH')}
+ </div>
  </div><div style={{marginTop:12}}>
 
  {admin&&<label>Customer<CustomerPicker customers={customers} value={inputs.selectedCustomerId} onChange={e=>{const selected=customers.find(c=>c.id===e.target.value);setInputs(old=>({...old,selectedCustomerId:e.target.value,customerName:selected?.name||'Retail'}));}}/></label>}
@@ -144,11 +184,11 @@ export function VictorianDesignContent({five=false}={}){
  {admin&&<VictorianFacetGeometryEditor five={five} key={JSON.stringify([inputs.widthMM,inputs.projMM,inputs.victorianFacetGeometry])} inputs={inputs} materials={materials} onChange={patch=>setInputs(old=>({...old,...patch}))}/>}
  {admin&&<VictorianRafterPositionEditor five={five} inputs={inputs} materials={materials} admin={admin} onChange={patch=>setInputs(old=>({...old,...patch}))}/>}
  {g.valid&&g.soffitNote&&<p role="status">{g.soffitNote}</p>}
- {!inputs.quoteDisplayed&&g.valid&&(g.vents.openings.length>0||g.vents.unplaced.length>0)&&
+ {!inputs.quoteDisplayed&&g.valid&&(glass?.openings.length>0||g.vents.openings.length>0||g.vents.unplaced.length>0)&&
   <section className="vd-card" style={{marginTop:16}}><h2>Plan preview</h2>
    <VictorianCustomerPlan geometry={g} onMoveVent={moveVent}/>
   </section>}
  {inputs.quoteDisplayed&&<div ref={result}>{g.valid?<GableQuoteResults inputs={inputs} geometry={g} materials={materials} customers={customer?[customer]:[]} quotationBuilder={quotationBuilder} Plan={VictorianCustomerPlan} onMoveVent={moveVent} outletText="one outlet"/>:<p role="alert">{g.errors.join(' ')}</p>}</div>}
- <style>{`.vd{max-width:1100px;margin:0 auto;padding:16px;font:14px Inter,system-ui,Arial;color:#111827}.vd h1{font-size:24px;font-weight:700;margin:12px 0 8px}.vd h2{font-size:18px}.vd-card{background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:12px}.vd-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}.vd-grid label{min-width:0}.vd-grid input,.vd-grid select{display:block}.vd-specific{grid-column:1/-1;background:#f8fafc;border:1px solid #e5e7eb;border-radius:8px;padding:12px;margin:16px 0 0}.vd-specific h2{font-size:18px;font-weight:600;margin:0 0 8px}.vd-specific p{margin-bottom:0}.vd-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:14px}.vd-actions button{padding:10px 14px;border-radius:10px;border:1px solid #0ea5e9;background:#0284c7;color:white;font-weight:600;width:100%;cursor:pointer}.vd-actions button:nth-child(2){background:#10b981;border-color:#10b981}.vd-actions button:nth-child(3){background:#64748b;border-color:#64748b}.vd-actions button:disabled{opacity:.5;cursor:default}.vd svg{display:block;width:100%;max-height:800px}.vd details button{margin:8px 8px 8px 0;padding:7px 10px}@media(max-width:600px){.vd-grid{grid-template-columns:1fr 1fr;gap:8px}}`}</style>
+ <style>{`.vd-contact,.vd-glazing{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}@media(max-width:600px){.vd-glazing{grid-template-columns:1fr}}.vd{max-width:1100px;margin:0 auto;padding:16px;font:14px Inter,system-ui,Arial;color:#111827}.vd h1{font-size:24px;font-weight:700;margin:12px 0 8px}.vd h2{font-size:18px}.vd-card{background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:12px}.vd-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}.vd-grid label{min-width:0}.vd-grid input,.vd-grid select{display:block}.vd-specific{grid-column:1/-1;background:#f8fafc;border:1px solid #e5e7eb;border-radius:8px;padding:12px;margin:16px 0 0}.vd-specific h2{font-size:18px;font-weight:600;margin:0 0 8px}.vd-specific p{margin-bottom:0}.vd-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:14px}.vd-actions button{padding:10px 14px;border-radius:10px;border:1px solid #0ea5e9;background:#0284c7;color:white;font-weight:600;width:100%;cursor:pointer}.vd-actions button:nth-child(2){background:#10b981;border-color:#10b981}.vd-actions button:nth-child(3){background:#64748b;border-color:#64748b}.vd-actions button:disabled{opacity:.5;cursor:default}.vd svg{display:block;width:100%;max-height:800px}.vd details button{margin:8px 8px 8px 0;padding:7px 10px}@media(max-width:600px){.vd-grid{grid-template-columns:1fr 1fr;gap:8px}}`}</style>
  </main></>;
 }

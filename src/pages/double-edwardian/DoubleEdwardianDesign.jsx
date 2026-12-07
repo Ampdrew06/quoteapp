@@ -44,9 +44,10 @@ export function DoubleEdwardianPlan({geometry:g,valleyFinish,onMoveVent,separate
  const diagramHeight=dimensionBottom+18;
  const bandTop=y(0)-20;
  const line=(a,b,colour='#111827',width=2)=><line x1={x(a.x)} y1={y(a.y)} x2={x(b.x)} y2={y(b.y)} stroke={colour} strokeWidth={width}/>;
- const dim=(x1,y1,x2,y2,text,vertical=false,ticks=false)=><g stroke="#334155" strokeWidth="0.7"><line x1={x1} y1={y1} x2={x2} y2={y2} markerStart="url(#double-ed-arrow)" markerEnd="url(#double-ed-arrow)"/>{ticks&&[x1,x2].map((tip,index)=><line key={index} x1={tip} x2={tip} y1={y1-5} y2={y1+5}/>) }<text stroke="none" fill="#111827" textAnchor="middle" fontSize="12" x={vertical?0:(x1+x2)/2} y={vertical?0:y1-8} transform={vertical?`translate(${x1-10} ${(y1+y2)/2}) rotate(-90)`:undefined}>{text}</text></g>;
+ const arrowId=onSelectBay?"double-ed-arrow-picker":"double-ed-arrow";
+ const dim=(x1,y1,x2,y2,text,vertical=false,ticks=false)=><g stroke="#334155" strokeWidth="0.7"><line x1={x1} y1={y1} x2={x2} y2={y2} markerStart={`url(#${arrowId})`} markerEnd={`url(#${arrowId})`}/>{ticks&&[x1,x2].map((tip,index)=><line key={index} x1={tip} x2={tip} y1={y1-5} y2={y1+5}/>) }<text stroke="none" fill="#111827" textAnchor="middle" fontSize="12" x={vertical?0:(x1+x2)/2} y={vertical?0:y1-8} transform={vertical?`translate(${x1-10} ${(y1+y2)/2}) rotate(-90)`:undefined}>{text}</text></g>;
  const coords=points=>points.map(p=>`${x(p.xMM)},${y(p.yMM)}`).join(' ');
- return <><svg viewBox={`0 0 ${width} ${diagramHeight}`} role="img" aria-label="Double Hipped Edwardian plan, valley plate at rear" style={{display:'block',width:'100%',height:'auto',fontFamily:'Inter,system-ui,Arial'}}><defs><marker id="double-ed-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M1 1 L9 5 L1 9 Z" fill="#fff" stroke="#334155" strokeLinejoin="round"/></marker></defs>
+ return <><svg viewBox={`0 0 ${width} ${diagramHeight}`} role={onSelectBay?"group":"img"} aria-label="Double Hipped Edwardian plan, valley plate at rear" style={{display:'block',width:'100%',height:'auto',fontFamily:'Inter,system-ui,Arial'}}><defs><marker id={arrowId} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M1 1 L9 5 L1 9 Z" fill="#fff" stroke="#334155" strokeLinejoin="round"/></marker></defs>
  <text x={width/2} y="23" textAnchor="middle" fontSize="13" fontWeight="600">Rear / valley side</text>
  <QuotationOutline editable={separateOutlineStrokes} x={x(-leftAllowance)} y={y(0)} width={externalWidth*s} height={g.externalProjectionMM*s} fill="#f8fafc" stroke="#94a3b8"/>
  <QuotationOutline editable={separateOutlineStrokes} x={x(0)} y={y(0)} width={g.widthMM*s} height={g.projectionMM*s} fill="none" stroke="#111827" strokeWidth="2"/>
@@ -294,11 +295,6 @@ export default function DoubleEdwardianDesign(){
  </label>
  <small>Default £{DEFAULT_METROTILE_CARRIAGE_GBP}. Enter this roof’s share for a combined order, or clear the field to use the default.</small>
  </div>}
- <div className="de-customer-row">
- {field(admin?'Delivery postcode':'Delivery postcode (required)','deliveryPostcode','text')}
- {field('Customer reference','customerReference','text')}
- {admin&&<label>Customer<CustomerPicker style={{display:'block',width:'100%'}} customers={customers} value={inputs.selectedCustomerId||'retail'} onChange={e=>patch({selectedCustomerId:e.target.value})}/></label>}
- </div>
  {admin&&Number(inputs.widthMM)>0&&Number(inputs.widthMM)>=Number(inputs.projMM)&&<details className="de-option-panel de-ridge-panel">
   <summary>Ridge settings</summary>
   <div className="de-design-grid">
@@ -351,6 +347,8 @@ export default function DoubleEdwardianDesign(){
     </li>;
    })}
   </ul>}
+  {choosingBay&&<DoubleEdwardianPlan {...bayControls} geometry={baseGeometry} valleyFinish={inputs.valleyFinish}
+   glassOutlines={units.map(unit=>unit.outline)}/>}
   {choosingBay&&<label className="de-option-field">Choose a bay here or on the plan
    <select style={inputStyle} value={editingGlass??''} onChange={event=>selectGlass(event.target.value)}>
     <option value="">Select a bay</option>
@@ -403,6 +401,11 @@ export default function DoubleEdwardianDesign(){
  </div>
   </div>
  </div>
+ <div className="de-customer-row">
+ {field(admin?'Delivery postcode':'Delivery postcode (required)','deliveryPostcode','text')}
+ {field('Customer reference','customerReference','text')}
+ {admin&&<label>Customer<CustomerPicker style={{display:'block',width:'100%'}} customers={customers} value={inputs.selectedCustomerId||'retail'} onChange={e=>patch({selectedCustomerId:e.target.value})}/></label>}
+ </div>
  </div>
  <DoubleEdwardianActions inputs={quoteInputs} materials={materials} customers={quoteCustomers} onChange={patch} onQuoteView={()=>{setEditing(false);setGlazingOptionsOpen(false);closePicker();}} onResetView={()=>{setEditing(false);setVentFacet('');setVentCode('');setGlazingOptionsOpen(false);setGlassMoveError('');closePicker();}}/></section>
  <style>{`
@@ -444,8 +447,8 @@ export default function DoubleEdwardianDesign(){
  `}</style>
  {admin&&<><FrameThicknessEditor admin value={inputs.frameThicknessMM??70} onApply={value=>setInputs(v=>({...v,frameThicknessMM:value}))}/><DoubleEdwardianMemberEditor inputs={inputs} geometry={baseGeometry} onChange={positions=>setInputs(v=>({...v,memberPositionsMM:positions,summaryPricingState:undefined}))}/></>}
  {!quoted&&layoutReady&&(choosingBay||units.length||g.layout.ventOpenings.length>0||g.layout.unplacedVents.length>0)&&
-  <section style={card}><strong>Plan preview</strong><DoubleEdwardianPlan {...bayControls} {...glassPlanControls} geometry={g} valleyFinish={inputs.valleyFinish} onMoveVent={moveVent} ringBeamSchedule={units.length?model.audits.ring:undefined} glassOutlines={units.map(unit=>unit.outline)}/>{glassMoveError&&!!units.length&&<p role="status">{glassMoveError}</p>}</section>}
- {quoted?<section style={card}><strong>Plan preview</strong><DoubleEdwardianPlan {...bayControls} {...glassPlanControls} geometry={g} valleyFinish={inputs.valleyFinish} onMoveVent={moveVent} ringBeamSchedule={units.length?model.audits.ring:undefined} glassOutlines={units.map(unit=>unit.outline)}/>{glassMoveError&&!!units.length&&<p role="status">{glassMoveError}</p>}<p><strong>Internal:</strong> {g.widthMM} × {g.projectionMM} mm · <strong>External:</strong> {g.externalWidthMM} × {g.externalProjectionMM} mm<br/><strong>Pitch:</strong> {g.pitchDeg}° · <strong>Tile:</strong> {doubleEdwardianTileLabels[quoteInputs.tileProductId||'britmetShingle']} — {quoteInputs.tileColour}<br/><strong>Fascia/Soffit:</strong> {quoteInputs.fasciaColour} · <strong>Gutter:</strong> {inputs.gutterProfile||'square'} / {quoteInputs.gutterColour}</p>
+  <section style={card}><strong>Plan preview</strong><DoubleEdwardianPlan {...glassPlanControls} geometry={g} valleyFinish={inputs.valleyFinish} onMoveVent={moveVent} ringBeamSchedule={units.length?model.audits.ring:undefined} glassOutlines={units.map(unit=>unit.outline)}/>{glassMoveError&&!!units.length&&<p role="status">{glassMoveError}</p>}</section>}
+ {quoted?<section style={card}><strong>Plan preview</strong><DoubleEdwardianPlan {...glassPlanControls} geometry={g} valleyFinish={inputs.valleyFinish} onMoveVent={moveVent} ringBeamSchedule={units.length?model.audits.ring:undefined} glassOutlines={units.map(unit=>unit.outline)}/>{glassMoveError&&!!units.length&&<p role="status">{glassMoveError}</p>}<p><strong>Internal:</strong> {g.widthMM} × {g.projectionMM} mm · <strong>External:</strong> {g.externalWidthMM} × {g.externalProjectionMM} mm<br/><strong>Pitch:</strong> {g.pitchDeg}° · <strong>Tile:</strong> {doubleEdwardianTileLabels[quoteInputs.tileProductId||'britmetShingle']} — {quoteInputs.tileColour}<br/><strong>Fascia/Soffit:</strong> {quoteInputs.fasciaColour} · <strong>Gutter:</strong> {inputs.gutterProfile||'square'} / {quoteInputs.gutterColour}</p>
  {!!units.length&&<p><strong>Fixed glazing:</strong> {units.map(unit=>`B${unit.bayNumber} · 600 mm · ${unit.glass.label}`).join(", ")}
  {model.fixedPricing?.net!=null&&` · £${model.fixedPricing.net.toFixed(2)} ex VAT`}</p>}
  {admin&&g.layout.warnings.map(note=><p key={note} role="alert" style={{color:'#b45309'}}>{note}</p>)}

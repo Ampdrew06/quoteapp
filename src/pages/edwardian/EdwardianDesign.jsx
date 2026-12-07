@@ -38,12 +38,12 @@ export default function EdwardianDesign(){
  const reset=()=>{if(restoreActiveDesignRecord('edwardian')){setInputs(bindCustomer(normalizeEdwardianDesignInputs(readActiveDesignRecord('edwardian').inputs_json)));setShowQuote(true);}else{clearActiveDesignRecord();setInputs({...edwardianDesignDefaults,selectedCustomerId:getCurrentCustomer()?.id||'retail'});setShowQuote(false);}};
  return <><EdwardianNavigation/><main style={{maxWidth:1100,margin:'0 auto',padding:16,fontFamily:'Inter,system-ui,Arial'}}>
  <h1 style={{fontSize:24,fontWeight:700,margin:'12px 0 8px'}}>Timberlite Edwardian</h1><p style={{color:'#555',marginTop:0,marginBottom:14}}>Enter your sizes and options below. We’ll show a plan preview and your price. Frame thickness is defaulted to 70mm, please confirm this when ordering.</p>
- <EdwardianDesignForm inputs={{...inputs,resolvedFrontSoffitMM:g.valid?Number(g.eaves.effectiveReferenceSoffitMM.toFixed(1)):undefined}} update={update} materials={materials} customers={visibleCustomers} admin={admin} onChange={patch=>setInputs(old=>({...old,...patch}))} onQuote={()=>setShowQuote(true)} onReset={reset} showQuote={showQuote} validDesign={g.valid}/>
+ <EdwardianDesignForm geometry={g} inputs={{...inputs,resolvedFrontSoffitMM:g.valid?Number(g.eaves.effectiveReferenceSoffitMM.toFixed(1)):undefined}} update={update} materials={materials} customers={visibleCustomers} admin={admin} onChange={patch=>setInputs(old=>({...old,...patch}))} onQuote={()=>setShowQuote(true)} onReset={reset} showQuote={showQuote} validDesign={g.valid}/>
  <FrameThicknessEditor admin={admin} value={inputs.frameThicknessMM??70} onApply={value=>update('frameThicknessMM',value)}/>
  <EdwardianFacetEditor inputs={inputs} materials={materials} admin={admin} onChange={patch=>setInputs(old=>({...old,...patch}))}/>
  {g.valid&&(g.frontRafterWarnings||[]).map(w=><p key={w} role="status" style={{color:'#92400e'}}>{w}</p>)}
  {g.valid&&g.frontPitchAutoAdjusted&&<p role="status">Sides {g.pitchDeg.toFixed(1)}° · Front automatically adjusted to {g.frontPitchDeg.toFixed(1)}° to place the boss truss 200mm from the wall.</p>}
- {!showQuote&&g.valid&&(g.vents.openings.length>0||g.vents.unplaced.length>0)&&
+ {!showQuote&&g.valid&&(g.fixedGlazing.openings.length>0||g.vents.openings.length>0||g.vents.unplaced.length>0)&&
   <section style={{marginTop:16,padding:12,border:'1px solid #e5e7eb',borderRadius:12}}>
    <h2>Plan preview</h2><EdwardianCustomerPlan geometry={g} onMoveVent={moveVent}/>
   </section>}

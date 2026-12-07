@@ -22,7 +22,7 @@ export default function VictorianHippedDesignForm({inputs,g,materials,Plan,tools
  const finishes=resolveVictorianHippedFinishes(inputs);
  const [ventFacet,setVentFacet]=useState('');
  const [glassBay,setGlassBay]=useState('');
- const [glassKey,setGlassKey]=useState(fixedGlassOptions[0].key);
+ const [glassKey,setGlassKey]=useState('glazing_fixed_ambi_neutral_12');
  const glass=g.rafterLayout?.glass;
  const glassUnits=inputs.victorianHippedFixedGlazing??[];
  const selectedBay=glass?.candidates.find(bay=>String(bay.bayNumber)===glassBay);
@@ -96,7 +96,11 @@ export default function VictorianHippedDesignForm({inputs,g,materials,Plan,tools
  <fieldset className="vh-glazing-box">
  <legend>Fixed glazing</legend>
  <div className="vh-glass-fields">
-  <label>Bay<select value={selectedBay?glassBay:''} onChange={event=>setGlassBay(event.target.value)}>
+  {g?.valid&&!!glass?.candidates.length&&<>
+ <p>Choose a numbered bay on the plan or from the list.</p>
+ <Plan geometry={g} selectedGlassBay={selectedBay?.bayNumber} onSelectGlassBay={number=>setGlassBay(String(number))}/>
+ </>}
+ <label>Bay<select value={selectedBay?glassBay:''} onChange={event=>setGlassBay(event.target.value)}>
    <option value="">{g.valid?'Select a bay':'Enter roof dimensions to select a bay'}</option>
    {g.facets?.filter(facet=>glass?.candidates.some(bay=>bay.facetId===facet.id)).map(facet=>
     <optgroup key={facet.id} label={victorianVentFacetLabel(facet.id)}>

@@ -1,3 +1,4 @@
+import GlassBayMarker from './GlassBayMarker';
 import QuotationOutline from './QuotationOutline';
 import {resolveLeanToRafterLayout} from '../lib/geometry/leanToRafterLayout';
 // src/components/PlanDiagramLeanTo.jsx
@@ -14,6 +15,7 @@ export default function PlanDiagramLeanTo({
   fixedGlazingOpening,
   fixedGlazingOpenings=fixedGlazingOpening?[fixedGlazingOpening]:[],
   onMoveFixedGlazing,
+  glassBays = [], selectedGlassBay, onSelectGlassBay,
   canMoveFixedGlazing,
   canMoveVent,
   onMoveVent,
@@ -100,7 +102,7 @@ const rightDelta = rightWall
   const labelFont = "14px Inter, system-ui, Arial";
   const faint = "#6b7280";
 
-  const uid = "pdlt";
+  const uid = onSelectGlassBay ? "pdlt-picker" : "pdlt";
   const arrId = `arr-${uid}`;
   const arrYId = `arrY-${uid}`;
 
@@ -349,6 +351,12 @@ const rightDelta = rightWall
         </g>;
       })}
 
+      {onSelectGlassBay&&glassBays.map(bay=>{
+        const centre=(bay.left+bay.right)/2;
+        return <GlassBayMarker key={bay.index} x={ix+centre*scale} y={iy+ip_px*0.8}
+          number={bay.index} selected={String(centre)===selectedGlassBay}
+          onSelect={()=>onSelectGlassBay(centre)}/>;
+      })}
       {/* --- faint baseline under bottom labels --- */}
       <polyline
         points={`${ox},${oy + oh} ${ox},${oy + oh + 8} ${ox + ow},${oy + oh + 8} ${ox + ow},${oy + oh}`}

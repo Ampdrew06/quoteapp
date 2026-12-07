@@ -1,3 +1,4 @@
+import GlassBayMarker from '../../components/GlassBayMarker';
 import {roofVentLabel} from '../../lib/Calculations/roofVentPricing';
 import QuotationOutline from '../../components/QuotationOutline';
 import React from 'react';
@@ -19,14 +20,15 @@ export function victorianSurveyChanges(g){
 export function VictorianSurveyNotice(){
  return <p style={{margin:'4px 0',fontSize:'11px'}}><strong>Check survey dimensions before ordering. Red values show adjusted dimensions or angles. Please confirm the sizes and angles shown on the drawing.</strong></p>;
 }
-export default function VictorianCustomerPlan({geometry:g,separateOutlineStrokes=false,showSurvey=true,onMoveVent}){
+export default function VictorianCustomerPlan({geometry:g,separateOutlineStrokes=false,showSurvey=true,onMoveVent,onSelectGlassBay,selectedGlassBay}){
  const minX=Math.min(...g.externalOutline.map(p=>p.xMM)),scale=Math.min(560/g.externalWidthMM,430/g.externalProjectionMM),x=v=>125+(v-minX)*scale,y=v=>105+v*scale,mid=x(g.widthMM/2),bottom=y(g.externalProjectionMM);
  const changes=victorianSurveyChanges(g);
  const poly=points=>points.map(p=>[x(p.xMM),y(p.yMM)]);
  const line=(a,b,stroke,width=2)=><line x1={x(a.xMM)} y1={y(a.yMM)} x2={x(b.xMM)} y2={y(b.yMM)} stroke={stroke} strokeWidth={width}/>;
- const dim=(x1,y1,x2,y2)=><line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#334155" markerStart="url(#victorian-customer-arrow)" markerEnd="url(#victorian-customer-arrow)"/>;
- return <><svg viewBox="0 0 820 670" role="img" aria-label="Victorian plan preview" style={{width:'100%',display:'block',border:'1px solid #f1f5f9',borderRadius:8}}>
- <defs><marker id="victorian-customer-arrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#334155" strokeWidth="2"/></marker></defs>
+ const arrowId=onSelectGlassBay?'victorian-picker-arrow':'victorian-customer-arrow';
+ const dim=(x1,y1,x2,y2)=><line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#334155" markerStart={`url(#${arrowId})`} markerEnd={`url(#${arrowId})`}/>;
+ return <><svg viewBox="0 0 820 670" role={onSelectGlassBay?"group":"img"} aria-label="Victorian plan preview" style={{width:'100%',display:'block',border:'1px solid #f1f5f9',borderRadius:8}}>
+ <defs><marker id={arrowId} viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#334155" strokeWidth="2"/></marker></defs>
  <QuotationOutline editable={separateOutlineStrokes} points={poly(g.externalOutline)} fill="#f8fafc" stroke="#64748b"/><QuotationOutline editable={separateOutlineStrokes} points={poly(g.internalOutline)} fill="none" stroke="#111827"/>
  {g.layout.centresMM.map((centre,n)=><g key={n}>{line({xMM:0,yMM:centre},{xMM:g.widthMM,yMM:centre},g.vents?.lockedByFacet[g.facets[0].id]?.some(p=>Math.abs(p-centre)<0.01)?'#0f766e':'#2563eb',3)}{n>0&&<text x={x(g.widthMM)+9} y={y(centre)+4} fontSize="12">{Math.round(centre)}</text>}</g>)}
  {line({xMM:g.widthMM/2,yMM:0},g.ridge,'#111827',3)}{g.hips.map(h=><g key={h.id}>{line(h.start,h.end,'#111827',3)}</g>)}{[...g.intermediateBars,...g.jackRafters].map(r=><g key={r.id}>{line(r.start,r.end,g.vents?.lockedByFacet[r.facetId]?.some(p=>Math.abs(p-r.positionMM)<0.01)?'#0f766e':'#2563eb',3)}</g>)}
@@ -53,6 +55,12 @@ export default function VictorianCustomerPlan({geometry:g,separateOutlineStrokes
    })}
   </g>;
  })}
+ {g.fixedGlazing?.openings.map(unit=><polygon key={unit.bayNumber}
+  aria-label={`Fixed glazing in bay B${unit.bayNumber}`}
+  points={poly(unit.corners).map(point=>point.join(',')).join(' ')} fill="#bfdbfe" fillOpacity="0.75" stroke="#2563eb"/>)}
+ {onSelectGlassBay&&g.fixedGlazing?.candidates.map(bay=><GlassBayMarker key={bay.bayNumber}
+  x={x(bay.point.xMM)} y={y(bay.point.yMM)} number={bay.bayNumber}
+  selected={bay.bayNumber===selectedGlassBay} onSelect={onSelectGlassBay}/>)}
  {dim(x(0),y(0)-20,x(g.widthMM),y(0)-20)}<text x={mid} y={y(0)-27} textAnchor="middle" fontSize="13">{Math.round(g.widthMM)} int</text>
  {dim(x(minX),bottom+25,x(minX+g.externalWidthMM),bottom+25)}<text x={mid} y={bottom+19} textAnchor="middle" fontSize="13">{Math.round(g.externalWidthMM)} ext</text>
  {dim(x(minX)-35,y(0),x(minX)-35,bottom)}<text transform={`translate(${x(minX)-42},${(y(0)+bottom)/2}) rotate(-90)`} textAnchor="middle" fontSize="13">{Math.round(g.externalProjectionMM)} ext</text>

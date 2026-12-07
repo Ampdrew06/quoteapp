@@ -1,3 +1,4 @@
+import GlassBayMarker from '../../components/GlassBayMarker';
 import {roofVentLabel} from '../../lib/Calculations/roofVentPricing';
 import QuotationOutline from '../../components/QuotationOutline';
 import React from 'react';
@@ -5,11 +6,12 @@ import {buildGableQuotation} from '../../lib/Calculations/gableQuotation';
 import {getLabourPricingConfig,getDeliveryPricingConfig,getMarkupPricingConfig} from '../../lib/pricing';
 const card={background:'#fff',border:'1px solid #e5e7eb',borderRadius:12,padding:12,marginTop:16};
 const rounded=v=>Math.round(Number(v)),money=v=>'£'+Number(v).toFixed(2);
-export function GableCustomerPlan({geometry:g,separateOutlineStrokes=false,onMoveVent,onMoveFixedGlazing}){
+export function GableCustomerPlan({geometry:g,separateOutlineStrokes=false,onMoveVent,onMoveFixedGlazing,onSelectGlassBay,selectedGlassBay}){
  const scale=Math.min(560/g.externalWidthMM,430/g.externalProjectionMM),x=v=>125+(v+g.feet[0].hfcMM)*scale,y=v=>105+v*scale,left=x(-g.feet[0].hfcMM),right=x(g.widthMM+g.feet[1].hfcMM),bottom=y(g.externalProjectionMM),mid=x(g.widthMM/2);
- const dim=(x1,y1,x2,y2)=><line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#334155" markerStart="url(#gable-preview-arrow)" markerEnd="url(#gable-preview-arrow)"/>;
- return <><svg viewBox="0 0 820 670" role="img" aria-label="Gable plan preview" style={{width:'100%',display:'block',border:'1px solid #f1f5f9',borderRadius:8}}>
- <defs><marker id="gable-preview-arrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10" fill="none" stroke="#334155" strokeWidth="2"/></marker></defs>
+ const markerId=onSelectGlassBay?'gable-preview-arrow-picker':'gable-preview-arrow';
+ const dim=(x1,y1,x2,y2)=><line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#334155" markerStart={`url(#${markerId})`} markerEnd={`url(#${markerId})`}/>;
+ return <><svg viewBox="0 0 820 670" role={onSelectGlassBay?"group":"img"} aria-label="Gable plan preview" style={{width:'100%',display:'block',border:'1px solid #f1f5f9',borderRadius:8}}>
+ <defs><marker id={markerId} viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10" fill="none" stroke="#334155" strokeWidth="2"/></marker></defs>
  <QuotationOutline editable={separateOutlineStrokes} x={left} y={y(0)} width={g.externalWidthMM*scale} height={g.externalProjectionMM*scale} fill="#f8fafc" stroke="#64748b"/>
  <QuotationOutline editable={separateOutlineStrokes} x={x(0)} y={y(0)} width={g.widthMM*scale} height={g.projectionMM*scale} fill="none" stroke="#111827"/>
  {g.layout.centresMM.map((centre,n)=><g key={n}><line x1={left} x2={right} y1={y(centre)} y2={y(centre)} stroke="#2563eb" strokeWidth="3"/>{n>0&&<text x={right+9} y={y(centre)+4} fontSize="12">{rounded(centre)}</text>}</g>)}
@@ -43,7 +45,10 @@ export function GableCustomerPlan({geometry:g,separateOutlineStrokes=false,onMov
    </foreignObject>)}
   </g>;
  })}
- {onMoveFixedGlazing&&g.fixedGlazing?.bays.map(bay=><text key={bay.bayNumber}
+ {onSelectGlassBay&&g.fixedGlazing?.bays.filter(bay=>g.fixedGlazing.candidates.some(candidate=>candidate.bayNumber===bay.bayNumber)).map(bay=>
+  <GlassBayMarker key={bay.bayNumber} x={x(g.widthMM*(bay.facetId==='left'?0.22:0.78))} y={y(bay.centreMM)} number={bay.bayNumber}
+   selected={bay.bayNumber===selectedGlassBay} onSelect={onSelectGlassBay}/>) }
+ {!onSelectGlassBay&&onMoveFixedGlazing&&g.fixedGlazing?.bays.map(bay=><text key={bay.bayNumber}
   x={x(bay.facetId==='left'?60:g.widthMM-60)} y={y(bay.centreMM)} textAnchor="middle" fontSize="10" fill="#1e40af">B{bay.bayNumber}</text>)}
  {g.fixedGlazing?.openings.map(unit=>{
   const [a,,b]=unit.corners,centreX=(a.x+b.x)/2,centreY=(a.y+b.y)/2;

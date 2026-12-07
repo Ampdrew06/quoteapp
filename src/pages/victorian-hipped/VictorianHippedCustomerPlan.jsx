@@ -1,29 +1,34 @@
+import GlassBayMarker from '../../components/GlassBayMarker';
 import {roofVentLabel} from '../../lib/Calculations/roofVentPricing';
 import QuotationOutline from '../../components/QuotationOutline';
 import React from 'react';
 const mm=value=>Number(value).toFixed(1).replace(/\.0$/,'');
 // D/O presentation only. All coordinates and dimensions come from the applied
 // roof geometry; the detailed factory plan remains a separate component.
-export default function VictorianHippedCustomerPlan({geometry:g,separateOutlineStrokes=false,onMoveVent,onMoveFixedGlazing}){
+export default function VictorianHippedCustomerPlan({geometry:g,separateOutlineStrokes=false,onMoveVent,onMoveFixedGlazing,onSelectGlassBay,selectedGlassBay}){
  if(!g?.valid)return null;
  const minX=Math.min(...g.externalOutline.map(p=>p.xMM)),maxX=Math.max(...g.externalOutline.map(p=>p.xMM));
  const scale=Math.min(550/(maxX-minX),430/g.externalProjectionMM),left=(820-(maxX-minX)*scale)/2,right=left+(maxX-minX)*scale,top=105,bottom=top+g.externalProjectionMM*scale;
  const x=v=>left+(v-minX)*scale,y=v=>top+v*scale;
  const outline=points=>points.map(p=>[x(p.xMM),y(p.yMM)]);
  const line=(a,b,props={})=><line x1={x(a.xMM)} y1={y(a.yMM)} x2={x(b.xMM)} y2={y(b.yMM)} {...props}/>;
+ const markerId=onSelectGlassBay?'vh-customer-arrow-picker':'vh-customer-arrow';
  const dimension=(x1,y1,x2,y2,text,vertical=false)=>{
   const cx=(x1+x2)/2,cy=(y1+y2)/2;
-  return <g data-dimension={text}><line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#334155" markerStart="url(#vh-customer-arrow)" markerEnd="url(#vh-customer-arrow)"/>
+  return <g data-dimension={text}><line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#334155" markerStart={`url(#${markerId})`} markerEnd={`url(#${markerId})`}/>
    <text x={vertical?undefined:cx} y={vertical?undefined:cy-7} transform={vertical?`translate(${cx-8},${cy}) rotate(-90)`:undefined} textAnchor="middle" fontSize="13">{text}</text></g>;
  };
- return <><svg viewBox="0 0 820 670" role="img" aria-label="Victorian hipped lean-to plan preview with internal and external dimensions" style={{width:'100%',display:'block',border:'1px solid #f1f5f9',borderRadius:8}}>
- <defs><marker id="vh-customer-arrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10" fill="none" stroke="#334155" strokeWidth="2"/></marker></defs>
+ return <><svg viewBox="0 0 820 670" role={onSelectGlassBay?"group":"img"} aria-label="Victorian hipped lean-to plan preview with internal and external dimensions" style={{width:'100%',display:'block',border:'1px solid #f1f5f9',borderRadius:8}}>
+ <defs><marker id={markerId} viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10" fill="none" stroke="#334155" strokeWidth="2"/></marker></defs>
  <QuotationOutline editable={separateOutlineStrokes} points={outline(g.externalOutline)} fill="#f8fafc" stroke="#64748b" strokeWidth="1"/>
  {g.rafterLayout.glass?.openings.map(unit=><polygon key={`glass-${unit.bayNumber}`}
   aria-label={`Fixed glazing in bay B${unit.bayNumber}`}
   points={unit.corners.map(point=>`${x(point.xMM)},${y(point.yMM)}`).join(' ')}
   fill="#bfdbfe" stroke="#2563eb" strokeWidth="1.2"/>)}
- {g.rafterLayout.glass?.bays.map(bay=><text key={bay.bayNumber} x={x(bay.point.xMM)} y={y(bay.point.yMM)}
+ {onSelectGlassBay&&g.rafterLayout.glass?.bays.filter(bay=>g.rafterLayout.glass.candidates.some(candidate=>candidate.bayNumber===bay.bayNumber)).map(bay=>
+  <GlassBayMarker key={bay.bayNumber} x={x(bay.point.xMM)} y={y(bay.point.yMM)} number={bay.bayNumber}
+   selected={bay.bayNumber===selectedGlassBay} onSelect={onSelectGlassBay}/>) }
+ {!onSelectGlassBay&&g.rafterLayout.glass?.bays.map(bay=><text key={bay.bayNumber} x={x(bay.point.xMM)} y={y(bay.point.yMM)}
   textAnchor="middle" dominantBaseline="middle" fontSize="10" fill="#1e40af">B{bay.bayNumber}</text>)}
  {g.rafterLayout?.members.map(r=>line(r.start,r.end,{key:r.id,stroke:g.rafterLayout.facets.find(f=>f.facetId===r.facetId)?.lockedVentCentresMM?.some(p=>Math.abs(p-r.positionMM)<0.01)?'#0f766e':'#2563eb',strokeWidth:3}))}
  {g.wallMembers?.map(r=>line(r.start,r.end,{key:r.id,stroke:'#111827',strokeWidth:3}))}

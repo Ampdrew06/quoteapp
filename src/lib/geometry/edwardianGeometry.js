@@ -1,3 +1,4 @@
+import {buildEdwardianFixedGlazing} from './edwardianFixedGlazing';
 import {resolveEdwardianVents} from './edwardianVentLayout';
 import {automaticSupportCentres} from './automaticSupportSpacing';
 import {resolveEdwardianRearTrusses,resolveEdwardianSideJacks} from './edwardianSideLayout';
@@ -80,7 +81,7 @@ export function buildEdwardianGeometry({inputs={},materials={},shortRidgeAdjustm
  const vents=resolveEdwardianVents({inputs,widthMM,projectionMM,ridgeEndYMM,terminalTrussCentreMM,pitchDeg,frontPitchDeg,
   frontPositions:frontRafters.map(rafter=>rafter.centreMM),rearPositions:layout.centresMM.slice(1,-1)});
  if(vents.frontLocked.length){
-  const resolved=resolveEdwardianFrontRafters({positions:vents.frontPositions,widthMM,ridgeEndYMM,projectionMM,allowWideGaps:inputs.frontRafterSpacingOverride===true||vents.openings.some(vent=>vent.side==='front'&&vent.right-vent.left>750)});
+  const resolved=resolveEdwardianFrontRafters({positions:vents.frontPositions,widthMM,ridgeEndYMM,projectionMM});
   if(!resolved.valid)return invalid(resolved.errors.join(' '));
   frontRafters=resolved.rafters;
  }
@@ -104,8 +105,10 @@ export function buildEdwardianGeometry({inputs={},materials={},shortRidgeAdjustm
   sideLayouts[side]={...sideLayout,...sideLayouts[side],centresMM,gapsMM:centresMM.slice(1).map((p,i)=>p-centresMM[i])};
  }
  sideJacks.sort((a,b)=>a.side.localeCompare(b.side)||a.positionMM-b.positionMM);
+ const fixedGlazing=buildEdwardianFixedGlazing({widthMM,projectionMM,ridgeEndYMM,pitchDeg,frontPitchDeg,layout,frontRafters,sideLayouts,vents},
+  Array.isArray(inputs.edwardianFixedGlazing)?inputs.edwardianFixedGlazing:[]);
  const hipPitchDeg=Math.atan2(riseMM,Math.hypot(half,projectionMM-ridgeEndYMM))*180/Math.PI;
- return {valid:true,errors:[],readOnly:true,...(none?{soffitRequestedNone:true}:{}),finishedHeightMM:heightAt(pitchDeg),heightSafetyBufferMM:inputs.maxFinishedHeightMM?5:0,requestedPitchDeg,widthMM,projectionMM,pitchDeg,frontPitchDeg,frontPitchAutoAdjusted,minimumBossTrussCentreMM,maximumAutomaticFrontPitchDeg,frameMM,soffitMM,ridgeMode:mode,ridge,ridgeEndYMM,ridgeSetbackMM:projectionMM-ridgeEndYMM,terminalSetbackMM,terminalTrussCentreMM,riseMM,hipPitchDeg,layout,vents,eaves,frontRafters,manualFront,frontRafterWarnings,sideLayout:sideLayouts.left,sideLayouts,sideJacks,manualSides:inputs.rearTrussPositionsMM!=null||inputs.sideJackPositionsMM!=null,
+ return {valid:true,errors:[],readOnly:true,...(none?{soffitRequestedNone:true}:{}),finishedHeightMM:heightAt(pitchDeg),heightSafetyBufferMM:inputs.maxFinishedHeightMM?5:0,requestedPitchDeg,widthMM,projectionMM,pitchDeg,frontPitchDeg,frontPitchAutoAdjusted,minimumBossTrussCentreMM,maximumAutomaticFrontPitchDeg,frameMM,soffitMM,ridgeMode:mode,ridge,ridgeEndYMM,ridgeSetbackMM:projectionMM-ridgeEndYMM,terminalSetbackMM,terminalTrussCentreMM,riseMM,hipPitchDeg,layout,vents,fixedGlazing,eaves,frontRafters,manualFront,frontRafterWarnings,sideLayout:sideLayouts.left,sideLayouts,sideJacks,manualSides:inputs.rearTrussPositionsMM!=null||inputs.sideJackPositionsMM!=null,
   externalLeftMM,externalRightMM,externalFrontMM,externalWidthMM:widthMM+externalLeftMM+externalRightMM,externalProjectionMM:projectionMM+externalFrontMM,
   hips:[{side:'left',start:{xMM:0,yMM:projectionMM},end:ridge},{side:'right',start:{xMM:widthMM,yMM:projectionMM},end:ridge}],
   notes:['Plan setting-out only: hip lines meet the internal front corners centrally. External hip feet and member profiles are separate cutting candidates for factory review.',

@@ -2,7 +2,7 @@ import {calculateHippedLeanToFixedGlazing} from '../../lib/Calculations/hippedLe
 import {fixedGlassOptions} from '../../lib/fixedGlazingOptions';
 import LeanToTradeGlazingOptions from '../../components/LeanToTradeGlazingOptions';
 import LeanToFixedGlazingOptions from '../../components/LeanToFixedGlazingOptions';
-import {buildLeanToFixedGlazing} from '../../lib/geometry/leanToFixedGlazing';
+import {fixedGlazingDefaults,buildLeanToFixedGlazing} from '../../lib/geometry/leanToFixedGlazing';
 import {calculateLeanToFixedGlazing, priceLeanToRoof} from '../../lib/Calculations/leanToFixedGlazingPricing';
 import HippedLeanToVentOptions from '../../components/HippedLeanToVentOptions';
 import {buildHippedLeanToVentLayout,hippedVentQuantitiesByProduct} from '../../lib/geometry/hippedLeanToVentLayout';
@@ -153,6 +153,8 @@ const grid2Responsive = {
   const [hippedGlassSpec,setHippedGlassSpec]=useState('glazing_fixed_ambi_neutral_12');
   const [hippedVentQuantities,setHippedVentQuantities]=useState({});
   const [leanToFixedGlazing,setLeanToFixedGlazing]=useState(null);
+  const [leanToBayPickerOpen,setLeanToBayPickerOpen]=useState(false);
+  const [leanToGlassBay,setLeanToGlassBay]=useState('');
   const [roofVentQuantities,setRoofVentQuantities]=useState({});
   const [roofStyle, setRoofStyle] = useState(location.state?.roofStyle || "leanTo");
   const [bossArrangement, setBossArrangement] = useState("offset");
@@ -1519,6 +1521,14 @@ const changeFixedGlazing=value=>{
  persist({leanToFixedGlazing:value});
 };
 const fixedGlazingLayoutWith=settings=>buildLeanToVentLayout({...ventLayoutInputs,leanToFixedGlazing:settings},m);
+const nextLeanToGlassInBay=centreMM=>{
+ const centresMM=[...(fixedGlazing.openings??[]).map(opening=>opening.centreMM),centreMM];
+ return {...fixedGlazingDefaults,...leanToFixedGlazing,bay:undefined,rafters:undefined,quantity:centresMM.length,centresMM};
+};
+const canPickLeanToGlassBay=centreMM=>{
+ const layout=fixedGlazingLayoutWith(nextLeanToGlassInBay(centreMM));
+ return !layout.error&&!layout.fixedGlazingError;
+};
 const movedFixedGlazing=(index,delta)=>({
  ...leanToFixedGlazing,bay:undefined,rafters:undefined,quantity:fixedGlazing.openings.length,
  centresMM:fixedGlazing.openings.map((opening,i)=>opening.centreMM+(i===index?delta:0)),
@@ -2514,6 +2524,21 @@ onChange={(e) => {
         storeRoofVents(quantities,{});
       }}
       inputStyle={inputStyle} buttonStyle={primaryBtn}/>}
+    <details style={{gridColumn:'1 / -1'}} onToggle={event=>{setLeanToBayPickerOpen(event.currentTarget.open);setLeanToGlassBay('');}}>
+      <summary>Choose a bay on the plan</summary>
+      {leanToBayPickerOpen&&Number(widthMM)>0&&Number(projMM)>0&&React.cloneElement(leanToPlan,{
+        onMoveVent:undefined,onMoveFixedGlazing:undefined,
+        glassBays:fixedGlazing.bays.filter(bay=>canPickLeanToGlassBay((bay.left+bay.right)/2)),selectedGlassBay:leanToGlassBay,
+        onSelectGlassBay:centre=>setLeanToGlassBay(String(centre)),
+      })}
+      <button type="button" style={primaryBtn}
+        disabled={!leanToGlassBay||!(Number(widthMM)>0&&Number(projMM)>0)||!canPickLeanToGlassBay(Number(leanToGlassBay))}
+        onClick={()=>{
+          if(!canPickLeanToGlassBay(Number(leanToGlassBay)))return;
+          changeFixedGlazing(nextLeanToGlassInBay(Number(leanToGlassBay)));
+          setLeanToGlassBay('');
+        }}>Add unit in selected bay</button>
+    </details>
     {roofStyle === "leanTo" && !tradeGlazing && (
       <RoofVentOptions
         quantities={roofVentQuantities}
@@ -2584,6 +2609,15 @@ setRequestedRightSidePitchDeg={
   <div style={{display:'grid',gridTemplateColumns:isMobile?'1fr':'repeat(2,minmax(0,1fr))',gap:10}}>
    <fieldset style={{margin:0,minWidth:0,border:'1px solid #d1d5db',borderRadius:8,padding:10}}>
     <legend>Fixed glazing</legend>
+    {!!fixedGlazing.candidates?.length&&hippedDesignErrors.length===0&&<>
+      <p>Choose a numbered bay on the plan or from the list.</p>
+      {React.cloneElement(designPlan,{
+        glazingBays:fixedGlazing.bays.filter(bay=>fixedGlazing.candidates.some(candidate=>candidate.bayNumber===bay.bayNumber)),
+        onMoveFixedGlazing:undefined,onMoveFrontVent:undefined,onMoveSideVent:undefined,
+        selectedGlassBay:selectedHippedBay?.bayNumber,
+        onSelectGlassBay:number=>setHippedGlassBay(hippedBayKey(fixedGlazing.candidates.find(bay=>bay.bayNumber===number))),
+      })}
+    </>}
     <label>Bay
      <select style={inputStyle} value={selectedHippedBay?hippedGlassBay:''} onChange={event=>setHippedGlassBay(event.target.value)}>
       <option value="">Select a bay</option>

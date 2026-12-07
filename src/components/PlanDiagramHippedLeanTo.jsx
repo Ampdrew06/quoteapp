@@ -1,4 +1,5 @@
 // src/components/PlanDiagramHippedLeanTo.jsx
+import GlassBayMarker from './GlassBayMarker';
 import React, { useMemo } from "react";
 import { calculateHippedLeanToGeometry } from "../lib/geometry/hippedLeanToGeometry";
 
@@ -35,7 +36,7 @@ export default function PlanDiagramHippedLeanTo({
   rightWall,
   separateOutlineStrokes = false,
   roofVentOpenings = [], fixedGlazingOpenings = [],
-  onMoveFrontVent, onMoveSideVent, onMoveFixedGlazing, glazingBays = [],
+  onMoveFrontVent, onMoveSideVent, onMoveFixedGlazing, glazingBays = [], onSelectGlassBay, selectedGlassBay,
 }) {
   const geom = calculateHippedLeanToGeometry({
     bossArrangement,
@@ -161,8 +162,8 @@ const extBack = yBack;
   const smallFont = "12px Inter, system-ui, Arial";
   const rafterStroke = Math.max(2, Math.min(6, 0.005 * ow + 2));
 
-  const arrId = "arr-hlt";
-  const arrYId = "arrY-hlt";
+  const arrId = onSelectGlassBay ? "arr-hlt-picker" : "arr-hlt";
+  const arrYId = onSelectGlassBay ? "arrY-hlt-picker" : "arrY-hlt";
 
   const dim = (n) => `${round(n, 0)}`;
 
@@ -613,7 +614,10 @@ const extBack = yBack;
       {fixedGlazingOpenings.map(unit=><polygon key={unit.bayNumber} aria-label={`Fixed glazing in bay B${unit.bayNumber}`}
         points={unit.corners.map(([u,v])=>`${x(u)},${yBack+v*scale}`).join(' ')}
         fill="#bfdbfe" stroke="#2563eb" strokeWidth="1.2"/>)}
-      {glazingBays.map(({bayNumber,labelPoint:[u,v]})=><text key={bayNumber} x={x(u)} y={yBack+v*scale}
+      {onSelectGlassBay&&glazingBays.map(({bayNumber,labelPoint:[u,v]})=>
+        <GlassBayMarker key={bayNumber} number={bayNumber} x={x(u)} y={yBack+v*scale}
+          selected={bayNumber===selectedGlassBay} onSelect={onSelectGlassBay}/>)}
+      {!onSelectGlassBay&&glazingBays.map(({bayNumber,labelPoint:[u,v]})=><text key={bayNumber} x={x(u)} y={yBack+v*scale}
         textAnchor="middle" dominantBaseline="middle" fill="#1e40af" fontSize="11">B{bayNumber}</text>)}
       {roofVentOpenings.map(vent=><polygon key={vent.id} aria-label={`Roof vent on ${vent.facet} facet`}
         points={vent.corners.map(([u,v])=>`${x(u)},${yBack+v*scale}`).join(' ')}

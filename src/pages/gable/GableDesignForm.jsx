@@ -1,3 +1,4 @@
+import { GableCustomerPlan } from './GableQuoteResults';
 import RoofOptionsPanel from '../../components/RoofOptionsPanel';
 import {fixedGlassOptions} from '../../lib/fixedGlazingOptions';
 import RoofVentOptions from '../../components/RoofVentOptions';
@@ -15,7 +16,7 @@ export default function GableDesignForm({inputs,update,materials,customers,admin
  const shown=resolveGableSoffitInputs(inputs),controlled=['specified','none'].includes(inputs.sideSoffitMode);
  const [quoteInputsExpanded,setQuoteInputsExpanded]=useState(false);
  const [glassBay,setGlassBay]=useState('');
- const [glassKey,setGlassKey]=useState(fixedGlassOptions[0].key);
+ const [glassKey,setGlassKey]=useState('glazing_fixed_ambi_neutral_12');
  const glass=geometry?.fixedGlazing;
  const units=inputs.gableFixedGlazing??[];
  const bay=glass?.candidates.find(item=>String(item.bayNumber)===glassBay);
@@ -35,7 +36,7 @@ export default function GableDesignForm({inputs,update,materials,customers,admin
  const select=(label,key,options)=><label>{label}<select value={inputs[key]} onChange={e=>update(key,e.target.value)} style={inputStyle}>{options.map(o=><option key={Array.isArray(o)?o[0]:o} value={Array.isArray(o)?o[0]:o}>{Array.isArray(o)?o[1]:o}</option>)}</select></label>;
  return <div className="gd-card">{showQuote&&validDesign&&(hasPostcode||admin)&&<button id="gable-quote-edit-toggle" type="button" aria-expanded={quoteInputsExpanded} aria-controls="gable-quote-input-fields" onClick={()=>setQuoteInputsExpanded(open=>!open)} style={{width:'100%',background:'#0f766e',border:'1px solid #0f766e',borderRadius:10,color:'#fff',padding:'10px 14px',fontWeight:600,cursor:'pointer',marginBottom:quoteInputsExpanded?14:0}}>Edit {quoteInputsExpanded?'▴':'▾'}</button>}
  <div id="gable-quote-input-fields" hidden={collapsed}><div className="gd-grid">
- {field('Width (internal, mm)','widthMM','e.g. 3500')}{field('Projection (internal, mm)','projMM','e.g. 2500')}
+ {field('Width (internal, mm)','widthMM','e.g. 3500')}{field('Projection (internal, mm)','projMM','e.g. 4000')}
  {select('Tile system','tileProductId',[['britmetShingle','Britmet'],['metrotileShingle','Metrotile'],['liteSlate','LiteSlate']].filter(([id])=>admin||!['metrotileShingle','tapcoSlate'].includes(id)||id===inputs.tileProductId))}
  {select('Tile colour','tileColour',tileColoursFor(inputs.tileProductId,inputs.tileColour))}
  <MetrotileCarriageField admin={admin} inputs={inputs} update={update}/>
@@ -48,7 +49,11 @@ export default function GableDesignForm({inputs,update,materials,customers,admin
  <div className="gd-grid">
  <fieldset style={{margin:0,minWidth:0,border:'1px solid #d1d5db',borderRadius:8,padding:12}}>
   <legend>Fixed glazing</legend>
-  <label>Bay<select style={inputStyle} value={bay?glassBay:''} onChange={e=>setGlassBay(e.target.value)}>
+  {geometry?.valid&&!!glass?.candidates.length&&<>
+ <p>Choose a numbered bay on the plan or from the list.</p>
+ <GableCustomerPlan geometry={geometry} selectedGlassBay={bay?.bayNumber} onSelectGlassBay={number=>setGlassBay(String(number))}/>
+ </>}
+ <label>Bay<select style={inputStyle} value={bay?glassBay:''} onChange={e=>setGlassBay(e.target.value)}>
    <option value="">{geometry?.valid?'Select a bay':'Enter roof dimensions to select a bay'}</option>
    {slopes.map(([side,label])=><optgroup key={side} label={label}>
     {glass?.candidates.filter(item=>item.facetId===side).map(item=><option key={item.bayNumber} value={item.bayNumber}>B{item.bayNumber}</option>)}
@@ -89,10 +94,12 @@ export default function GableDesignForm({inputs,update,materials,customers,admin
   </div>}
   {ventSummary.length>0&&<><p>{ventSummary.join('; ')}</p><p>Exact positions to be confirmed.</p></>}
  </fieldset></div></RoofOptionsPanel></div>
+ <div className="gd-contact-row">
  {['deliveryPostcode','customerReference'].map((key,n)=><label key={key}>{n?'Customer Reference':'Delivery postcode (required)'}<input type="text" value={inputs[key]} placeholder={n?'e.g. SMITH':''} onChange={e=>update(key,e.target.value)} style={inputStyle}/></label>)}
+ </div>
  </div>
  {admin&&<div style={{marginTop:12}}><label>Customer <CustomerPicker customers={customers} value={inputs.selectedCustomerId} onChange={e=>update('selectedCustomerId',e.target.value)} style={{marginLeft:10}}/></label></div>}
  </div>{inputs.sideSoffitMode==='none'&&<p>No side soffit requested; the compulsory fascia lip remains. Front overhang is independent and can still be changed.</p>}<GablePricingPanel inputs={inputs} materials={materials} customers={customers} onChange={onChange} compact actionsOnly showQuote={showQuote} onQuote={quote} onReset={()=>{setVentSlope('');setQuoteInputsExpanded(false);onReset();}}/>
- <style>{`.gd-card{background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:12px}.gd-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}.gd-grid label{min-width:0}.gd-grid input,.gd-grid select{display:block}.gd-specific{grid-column:1/-1;background:#f8fafc;border:1px solid #e5e7eb;border-radius:8px;padding:12px;margin:16px 0 0}.gd-specific h2{font-size:18px;font-weight:600;margin:0 0 8px}.gd-specific p{margin-bottom:0}.gd-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:14px}.gd-actions button{padding:10px 14px;border-radius:10px;border:1px solid #0ea5e9;background:#0284c7;color:#fff;font-weight:600;width:100%;cursor:pointer}.gd-actions button:disabled{opacity:.5;cursor:default}.gd-actions button:nth-child(2){background:#10b981;border-color:#10b981}.gd-actions button:nth-child(3){background:#64748b;border-color:#64748b}@media(max-width:600px){.gd-grid{grid-template-columns:1fr 1fr;gap:8px}}`}</style>
+ <style>{`.gd-card{background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:12px}.gd-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}.gd-contact-row{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:inherit}.gd-grid label{min-width:0}.gd-grid input,.gd-grid select{display:block}.gd-specific{grid-column:1/-1;background:#f8fafc;border:1px solid #e5e7eb;border-radius:8px;padding:12px;margin:16px 0 0}.gd-specific h2{font-size:18px;font-weight:600;margin:0 0 8px}.gd-specific p{margin-bottom:0}.gd-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:14px}.gd-actions button{padding:10px 14px;border-radius:10px;border:1px solid #0ea5e9;background:#0284c7;color:#fff;font-weight:600;width:100%;cursor:pointer}.gd-actions button:disabled{opacity:.5;cursor:default}.gd-actions button:nth-child(2){background:#10b981;border-color:#10b981}.gd-actions button:nth-child(3){background:#64748b;border-color:#64748b}@media(max-width:600px){.gd-grid{grid-template-columns:1fr 1fr;gap:8px}}`}</style>
  </div>;
 }
