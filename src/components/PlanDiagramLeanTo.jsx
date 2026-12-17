@@ -15,7 +15,7 @@ export default function PlanDiagramLeanTo({
   fixedGlazingOpening,
   fixedGlazingOpenings=fixedGlazingOpening?[fixedGlazingOpening]:[],
   onMoveFixedGlazing,
-  glassBays = [], selectedGlassBay, onSelectGlassBay,
+  glassBays = [], selectedGlassBay, onSelectGlassBay, pickerId,
   canMoveFixedGlazing,
   canMoveVent,
   onMoveVent,
@@ -102,7 +102,7 @@ const rightDelta = rightWall
   const labelFont = "14px Inter, system-ui, Arial";
   const faint = "#6b7280";
 
-  const uid = onSelectGlassBay ? "pdlt-picker" : "pdlt";
+  const uid = onSelectGlassBay ? `pdlt-${pickerId??"picker"}` : "pdlt";
   const arrId = `arr-${uid}`;
   const arrYId = `arrY-${uid}`;
 
@@ -147,7 +147,7 @@ const rightDelta = rightWall
 
   // --- render ---
   return (
-    <svg width="100%" height="360" viewBox={`0 0 ${VB_W} ${VB_H}`}>
+    <svg width="100%" height="360" role={onSelectGlassBay?"group":"img"} aria-label={pickerId==='roof-vents'?'Roof vent bay plan':'Lean-To roof plan'} viewBox={`0 0 ${VB_W} ${VB_H}`}>
       <defs>
   {/* Horizontal arrows */}
   <marker

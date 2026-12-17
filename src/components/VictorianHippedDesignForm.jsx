@@ -11,16 +11,20 @@ import {getLabourPricingConfig,getDeliveryPricingConfig,getMarkupPricingConfig} 
 import {lookupDeliveryDistance} from '../lib/deliveryDistance';
 import React,{useState,useEffect,useRef} from 'react';
 import GableQuoteResults from '../pages/gable/GableQuoteResults';
+import {roofVentOptions} from '../lib/glazingOptions';
+import {roofVentLabel} from '../lib/Calculations/roofVentPricing';
 import RoofVentOptions from './RoofVentOptions';
 import {buildVictorianHippedQuotation,victorianVentFacetLabel} from '../lib/Calculations/victorianHippedQuotation';
 import {getCustomers} from '../lib/customers';
 import {sortCustomerList} from '../lib/customerListOrder';
 import {tileColoursFor} from '../lib/tileColours';
-import {victorianHippedDesignDefaults as victorianHippedDefaults} from '../lib/geometry/victorianHippedGeometry';
+import {buildVictorianHippedGeometry,victorianHippedDesignDefaults as victorianHippedDefaults} from '../lib/geometry/victorianHippedGeometry';
 export default function VictorianHippedDesignForm({inputs,g,materials,Plan,tools,onChange,onMoveVent,onMoveFixedGlazing,tradeCustomer=null}){
  const [customers,setCustomers]=useState([]),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
  const finishes=resolveVictorianHippedFinishes(inputs);
  const [ventFacet,setVentFacet]=useState('');
+ const [ventBay,setVentBay]=useState(null);
+ const [ventCode,setVentCode]=useState('');
  const [glassBay,setGlassBay]=useState('');
  const [glassKey,setGlassKey]=useState('glazing_fixed_ambi_neutral_12');
  const glass=g.rafterLayout?.glass;
@@ -41,6 +45,38 @@ export default function VictorianHippedDesignForm({inputs,g,materials,Plan,tools
  const facetQuantities = ventQuantities[activeVentFacet] ?? {};
  const ventInputStyle = {width:'100%', minHeight:34, padding:'6px 8px', boxSizing:'border-box', border:'1px solid #cbd5e1', borderRadius:8, background:'#fff'};
  const ventButtonStyle = {padding:'8px 14px', border:'1px solid #008dc2', borderRadius:8, background:'#008dc2', color:'#fff', fontWeight:600};
+ const ventPlacement=bay=>{
+  const facet=g.facets?.find(item=>item.id===bay?.facetId);
+  if(!g.valid||!ventCode||!facet)return null;
+  const length=facet.internalLengthMM;
+  const {start,end,id}=facet;
+  const along=((bay.point.xMM-start.xMM)*(end.xMM-start.xMM)+
+    (bay.point.yMM-start.yMM)*(end.yMM-start.yMM))/length;
+  const centre=id==='F5'?length-along:along;
+  const quantities={...ventQuantities[id]};
+  const index=Number(quantities[ventCode]??0);
+  quantities[ventCode]=index+1;
+  const ventId=`${id}-${ventCode}-${index}`;
+  const existing=g.rafterLayout.ventOpenings??[];
+  const centres=Object.fromEntries(existing.map(vent=>[vent.id,vent.centre]));
+  centres[ventId]=centre;
+  const positions={...inputs.victorianHippedFacetPositionsMM};
+  delete positions[id];
+  const patch={victorianHippedVentQuantities:{...ventQuantities,[id]:quantities},
+   victorianHippedVentCentres:centres,victorianHippedFacetPositionsMM:positions};
+  const candidate=buildVictorianHippedGeometry({inputs:{...inputs,...patch},materials});
+  const openings=candidate.rafterLayout?.ventOpenings??[];
+  if(!candidate.valid||candidate.rafterLayout?.glass?.errors?.length||
+      ![...existing,{id:ventId,centre}].every(vent=>openings.some(item=>
+       item.id===vent.id&&Math.abs(item.centre-vent.centre)<0.001)))return null;
+  return patch;
+ };
+ const ventBays=g.valid?glass?.bays??[]:[];
+ const ventPlacements=new Map(ventCode?ventBays.flatMap(bay=>{
+  const patch=ventPlacement(bay);
+  return patch?[[bay.bayNumber,patch]]:[];
+ }):[]);
+ const pickedVentBay=ventBays.find(bay=>bay.bayNumber===ventBay);
  const save=async(asNew=false)=>{
   if(busy||saving.current||!quotation.ready)return;
   if(tradeCustomer&&!canSaveTradeRoof(readActiveDesignRecord('victorian-hipped'),customer)){setMessage('Open a quote from My Quotes or start a new design before saving.');return;}
@@ -54,7 +90,7 @@ export default function VictorianHippedDesignForm({inputs,g,materials,Plan,tools
   }catch(error){if(id===request.current)setMessage(error.message||'Quote was not saved.');}
   finally{saving.current=false;if(id===request.current)setBusy(false);}
  };
- const newQuote=()=>{setVentFacet('');setGlassBay('');request.current++;setBusy(false);setMessage('');setExpanded(false);clearActiveDesignRecord();onChange({...victorianHippedDefaults,...(tradeCustomer?{selectedCustomerId:tradeCustomer.id}:{})});};
+ const newQuote=()=>{setVentFacet('');setVentBay(null);setVentCode('');setGlassBay('');request.current++;setBusy(false);setMessage('');setExpanded(false);clearActiveDesignRecord();onChange({...victorianHippedDefaults,...(tradeCustomer?{selectedCustomerId:tradeCustomer.id}:{})});};
  const reset=()=>{request.current++;setBusy(false);setMessage('');setExpanded(false);if((!tradeCustomer||ownsTradeQuote(currentRecord,tradeCustomer))&&restoreActiveDesignRecord('victorian-hipped'))onChange({...victorianHippedDefaults,...readActiveDesignRecord('victorian-hipped').inputs_json});else newQuote();};
  const postcode=value=>String(value||'').toUpperCase().replace(/\s/g,'');
  const sideMode=inputs.sideSoffitMode||'automatic',preferredSide=inputs.sideSoffitControlSide||'left',controlSide=inputs[preferredSide+'EndType']==='wall'?(preferredSide==='left'?'right':'left'):preferredSide;
@@ -95,11 +131,10 @@ export default function VictorianHippedDesignForm({inputs,g,materials,Plan,tools
  <RoofOptionsPanel title="Glazing Options"><div className="vh-glazing-grid">
  <fieldset className="vh-glazing-box">
  <legend>Fixed glazing</legend>
+ {g.valid&&<Plan geometry={g} pickerId="fixed-glazing" selectedGlassBay={selectedBay?.bayNumber}
+  onSelectGlassBay={number=>setGlassBay(String(number))}/>}
+ {g.valid&&!!glass?.candidates.length&&<p>Choose a numbered bay on the plan or from the list.</p>}
  <div className="vh-glass-fields">
-  {g?.valid&&!!glass?.candidates.length&&<>
- <p>Choose a numbered bay on the plan or from the list.</p>
- <Plan geometry={g} selectedGlassBay={selectedBay?.bayNumber} onSelectGlassBay={number=>setGlassBay(String(number))}/>
- </>}
  <label>Bay<select value={selectedBay?glassBay:''} onChange={event=>setGlassBay(event.target.value)}>
    <option value="">{g.valid?'Select a bay':'Enter roof dimensions to select a bay'}</option>
    {g.facets?.filter(facet=>glass?.candidates.some(bay=>bay.facetId===facet.id)).map(facet=>
@@ -128,6 +163,24 @@ export default function VictorianHippedDesignForm({inputs,g,materials,Plan,tools
  {quotation.fixedPricing?.net>0&&<p>Fixed glazing included: £{quotation.fixedPricing.net.toFixed(2)} ex VAT</p>}
  </fieldset><fieldset className="vh-glazing-box">
  <legend>Roof vents</legend>
+ {g.valid&&<Plan geometry={g} pickerId="roof-vents"
+  pickerBays={ventCode?ventBays.filter(bay=>ventPlacements.has(bay.bayNumber)):ventBays}
+  selectedGlassBay={ventBay} onSelectGlassBay={setVentBay}/>}
+ <p role="status">{pickedVentBay?`B${pickedVentBay.bayNumber} · ${victorianVentFacetLabel(pickedVentBay.facetId)}`:
+  !g.valid?'Enter the roof dimensions to see the bays.':
+  ventCode&&!ventPlacements.size?'No suitable bay for this vent.':'Select a numbered bay on the plan.'}</p>
+ <label>Size and finish<select style={ventInputStyle} value={ventCode} onChange={event=>setVentCode(event.target.value)}>
+  <option value="">Select a roof vent</option>
+  {roofVentOptions.filter(option=>!option.legacy).map(option=>
+   <option key={option.code} value={option.code}>{roofVentLabel(option)}</option>)}
+ </select></label>
+ <button type="button" style={ventButtonStyle} disabled={!ventPlacements.has(ventBay)} onClick={()=>{
+  const patch=ventPlacement(pickedVentBay);
+  if(!patch)return;
+  onChange(old=>({...old,...patch}));
+  setVentBay(null);
+ }}>Add vent</button>
+ <details><summary>Vent settings and removal</summary>
  <label style={{display:'block',maxWidth:280}}>Facet
   <select style={ventInputStyle} value={activeVentFacet} onChange={e=>setVentFacet(e.target.value)}>
    <option value="">{g.valid ? 'Select a facet' : 'Enter the roof dimensions to select a facet'}</option>
@@ -152,6 +205,7 @@ export default function VictorianHippedDesignForm({inputs,g,materials,Plan,tools
    })}
   />
  </div>}
+ </details>
  {quotation.ventPricing?.count>0&&<p>{quotation.ventPricing.specification}</p>}
  {quotation.ventPricing?.count>0&&!quotation.valid&&<p role="alert">{quotation.errors.join(' ')}</p>}
  {quotation.valid&&quotation.ventPricing?.count>0&&<p>Roof vents: £{quotation.ventPricing.net.toFixed(2)} ex VAT, including slate flashing, one pole and carriage.</p>}

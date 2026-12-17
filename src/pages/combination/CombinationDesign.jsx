@@ -1,3 +1,6 @@
+import {FacetedVentPicker} from '../../components/FacetedGlazingControls';
+import {moveFacetedGlass,moveFacetedVent,placeFacetedGlass,placeFacetedVent} from '../../lib/geometry/facetedGlazingPlacement';
+import {FacetedGlassArrows,facetDirection} from '../../components/FacetedGlazingControls';
 import RoofOptionsPanel from '../../components/RoofOptionsPanel';
 import GlassBayMarker from '../../components/GlassBayMarker';
 import {fixedGlassOptions} from '../../lib/fixedGlazingOptions';
@@ -27,7 +30,7 @@ export const COMBINATION_DRAFT_KEY='combinationGeometryDraft';
 const box={background:'#fff',border:'1px solid #e5e7eb',borderRadius:12,padding:12,marginTop:16};
 const control={display:'block',width:'100%',height:34,boxSizing:'border-box',padding:'5px 8px',fontSize:13,border:'1px solid #d1d5db',borderRadius:8,background:'white'};
 const mm=n=>Number(n.toFixed(1));
-export function CombinationPlan({geometry:g,onMoveVent,separateOutlineStrokes=false,onSelectGlassBay,selectedGlassBay}){
+export function CombinationPlan({geometry:g,onMoveVent,separateOutlineStrokes=false,onSelectGlassBay,selectedGlassBay,pickerId="glass",pickerBays,onMoveFixedGlazing,canMoveFixedGlazing}){
  const w=g.widthMM,p=g.projectionMM,s=Math.min(660/g.externalWidthMM,420/g.externalProjectionMM),x=a=>130+a*s,y=a=>80+a*s;
  const coords=points=>points.map(a=>`${x(a.xMM)},${y(a.yMM)}`).join(' ');
  const left=Math.min(...g.externalOutline.map(a=>a.xMM)),right=Math.max(...g.externalOutline.map(a=>a.xMM));
@@ -37,9 +40,9 @@ export function CombinationPlan({geometry:g,onMoveVent,separateOutlineStrokes=fa
       return <line key={i} x1={x(a.xMM)} y1={y(a.yMM)} x2={x(b.xMM)} y2={y(b.yMM)} stroke={stroke} strokeWidth={width}/>;
     })}</g>
   : <polygon points={coords(points)} fill={fill} stroke={stroke} strokeWidth={width}/>;
- const arrowId=onSelectGlassBay?'combination-picker-arrow':'combination-arrow';
+ const arrowId=onSelectGlassBay?`combination-${pickerId}-picker-arrow`:'combination-arrow';
  const dim=(x1,y1,x2,y2,label,vertical=false)=><g stroke="#334155" strokeWidth="1"><line x1={x1} y1={y1} x2={x2} y2={y2} markerStart={`url(#${arrowId})`} markerEnd={`url(#${arrowId})`}/><text stroke="none" fill="#0f172a" fontSize="12" textAnchor="middle" transform={vertical?`translate(${x1-8},${(y1+y2)/2}) rotate(-90)`:undefined} x={vertical?0:(x1+x2)/2} y={vertical?0:y1-7}>{label}</text></g>;
- return <><svg viewBox="0 0 940 600" role={onSelectGlassBay?"group":"img"} aria-label="Half Edwardian and Victorian roof plan with internal and external dimensions" style={{width:'100%',display:'block',maxHeight:650,border:'1px solid #f1f5f9',borderRadius:8,fontFamily:'Inter,system-ui,Arial'}}><defs><marker id={arrowId} viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 9 1 L 1 5 L 9 9" fill="none" stroke="#334155"/></marker></defs>
+ return <><svg viewBox="0 0 940 600" role={(onSelectGlassBay||onMoveVent||onMoveFixedGlazing)?"group":"img"} aria-label="Half Edwardian and Victorian roof plan with internal and external dimensions" style={{width:'100%',display:'block',maxHeight:650,border:'1px solid #f1f5f9',borderRadius:8,fontFamily:'Inter,system-ui,Arial'}}><defs><marker id={arrowId} viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 9 1 L 1 5 L 9 9" fill="none" stroke="#334155"/></marker></defs>
  {outline(g.externalOutline,"#94a3b8",1,"#f8fafc")}{outline(g.internalOutline,"#111827",2,"none")}
  <line x1={x(g.ridge.xMM)} y1={y(0)} x2={x(g.ridge.xMM)} y2={y(g.ridge.yMM)} stroke="#64748b" strokeDasharray="5 4"/>
  {(g.trusses||[]).map(t=><g key={t.id}><line x1={x(t.start.xMM)} y1={y(t.start.yMM)} x2={x(t.end.xMM)} y2={y(t.end.yMM)} stroke={g.vents?.rearLocked.some(p=>Math.abs(p-t.positionMM)<0.01)?'#0f766e':'#2563eb'} strokeWidth="1.5"/><text x={x(w)+12} y={y(t.positionMM)+4} fill="#111827" fontSize="12">{mm(t.positionMM)}</text></g>)}
@@ -47,8 +50,11 @@ export function CombinationPlan({geometry:g,onMoveVent,separateOutlineStrokes=fa
  {g.hips.map((h,i)=><line key={i} x1={x(h.start.xMM)} y1={y(h.start.yMM)} x2={x(h.end.xMM)} y2={y(h.end.yMM)} stroke="#111827" strokeWidth="2"/>)}
  {g.facets.map((f,i)=>{const a=f.start,b=f.end,l=f.internalLengthMM,nx=-(b.yMM-a.yMM)/l,ny=(b.xMM-a.xMM)/l;return <text key={f.id} x={x((a.xMM+b.xMM)/2)-nx*22} y={y((a.yMM+b.yMM)/2)-ny*22} textAnchor="middle" fontSize="12" fill="#111827">F{i+1} · {mm(l)}</text>;})}
  {g.hips.map((h,i)=><text key={i} x={x(h.end.xMM)+(h.end.xMM<w/2?-30:30)} y={y(h.end.yMM)+20} fontSize="11" textAnchor="middle" fill="#475569">{mm(g.cornerAnglesDeg[i])}°</text>)}
- {g.fixedGlazing?.openings.map(unit=><polygon key={unit.bayNumber} aria-label={`Fixed glazing in bay B${unit.bayNumber}`}
-  points={coords(unit.corners)} fill="#bfdbfe" fillOpacity="0.75" stroke="#2563eb"/>)}
+ {g.fixedGlazing?.openings.map(unit=><g key={unit.bayNumber}><polygon aria-label={`Fixed glazing in bay B${unit.bayNumber}`}
+  points={coords(unit.corners)} fill="#bfdbfe" fillOpacity="0.75" stroke="#2563eb"/>
+  {onMoveFixedGlazing&&<FacetedGlassArrows geometry={g} unit={unit} x={x} y={y}
+   onMove={onMoveFixedGlazing} canMove={canMoveFixedGlazing}/>}
+ </g>)}
  {g.vents?.openings?.map(vent=>{
   const label=`${vent.label} roof vent · ${roofVentLabel(vent.option)}`;
   const [a,b]=vent.corners;
@@ -63,7 +69,7 @@ export function CombinationPlan({geometry:g,onMoveVent,separateOutlineStrokes=fa
     return <foreignObject key={direction} x={x(point.xMM)-size/2} y={y(point.yMM)-size/2} width={size} height={size}>
      <button type="button" disabled={centre==null} aria-label={`${label}: ${direction} centre by 50 mm`}
       onClick={()=>onMoveVent(vent.moveId,centre)} style={{display:'block',width:'100%',height:'100%',padding:0,border:'1px solid #0284c7',borderRadius:5,color:centre==null?'#475569':'#fff',background:centre==null?'#e2e8f0':'#0284c7'}}>
-      {index===0?'‹':'›'}
+      {facetDirection(point.xMM-vent.buttonPoints[1-index].xMM,point.yMM-vent.buttonPoints[1-index].yMM)[0]}
      </button>
     </foreignObject>;
    })}
@@ -71,7 +77,7 @@ export function CombinationPlan({geometry:g,onMoveVent,separateOutlineStrokes=fa
  })}
  {dim(x(0),45,x(w),45,`${mm(w)} int`)}{dim(x(left),555,x(right),555,`${mm(g.externalWidthMM)} ext`)}
  {dim(x(right)+65,y(0),x(right)+65,y(p),`${mm(p)} int`,true)}{dim(x(left)-65,y(0),x(left)-65,y(g.externalProjectionMM),`${mm(g.externalProjectionMM)} ext`,true)}
- <text x={x(g.ridge.xMM)} y={y(g.ridge.yMM)+35} textAnchor="middle" fontSize="17" fontWeight="bold" fill="#111827">{mm(g.pitchDeg)}°</text>{onSelectGlassBay&&g.fixedGlazing?.candidates.map(bay=><GlassBayMarker key={bay.bayNumber}
+ <text x={x(g.ridge.xMM)} y={y(g.ridge.yMM)+35} textAnchor="middle" fontSize="17" fontWeight="bold" fill="#111827">{mm(g.pitchDeg)}°</text>{onSelectGlassBay&&(pickerBays??g.fixedGlazing?.candidates)?.map(bay=><GlassBayMarker key={bay.bayNumber}
   x={x(bay.point.xMM)} y={y(bay.point.yMM)} number={bay.bayNumber}
   selected={bay.bayNumber===selectedGlassBay} onSelect={onSelectGlassBay}/>)}
  </svg>
@@ -98,23 +104,26 @@ export default function CombinationDesign(){
  const ventKeys=[...new Set([...facets.map(f=>f.key),...Object.keys(selections)])];
  const activeVentFacet=ventKeys.includes(ventFacet)?ventFacet:'';
  const ventSelection=selections[activeVentFacet]??{};
- const moveVent=(id,centre)=>setInputs(old=>{
-  const current=buildCombinationGeometry({inputs:old,materials});
-  const vent=current.vents?.openings.find(item=>item.moveId===id);
-  if(!vent||centre==null||![vent.previousCentre,vent.nextCentre].includes(centre))return old;
-  const centres=Object.fromEntries(current.vents.openings.map(item=>[item.moveId,item.moveId===id?centre:item.centre]));
-  const positions={...old.combinationRafterPositionsMM};
-  delete positions[vent.facetId];
-  const next={...old,combinationVentCentres:centres,...(vent.side
-   ?{combinationRearTrussPositionsMM:undefined}:{combinationRafterPositionsMM:positions})};
-  const checked=buildCombinationGeometry({inputs:next,materials});
-  return checked.valid&&checked.vents.openings.some(item=>item.moveId===id&&item.centre===centre)?next:old;
+ const rebuild=next=>buildCombinationGeometry({inputs:next,materials});
+ const glazingContext=(next,built)=>({inputs:next,geometry:built,rebuild,prefix:'combination',ventFacets:built.valid?combinationVentFacets(built):[]});
+ const currentGlazing=glazingContext(inputs,g);
+ const commitGlazing=apply=>setInputs(old=>{
+  const built=rebuild(old);
+  if(!built.valid)return old;
+  const changes=apply(glazingContext(old,built));
+  return changes?{...old,...changes}:old;
  });
+ const planControls={
+  onMoveFixedGlazing:(unit,direction)=>commitGlazing(context=>moveFacetedGlass(context,unit,direction)),
+  canMoveFixedGlazing:(unit,direction)=>Boolean(moveFacetedGlass(currentGlazing,unit,direction)),
+ };
+ const moveVent=(id,centre)=>commitGlazing(context=>moveFacetedVent(context,id,centre));
  const patch=value=>setInputs(old=>({...old,...value})),customer=tradeCustomer??customers.find(c=>c.id===inputs.selectedCustomerId)??null;
  const q=inputs.quoteDisplayed?buildCombinationQuotation({inputs,materials,customer,labourConfig:getLabourPricingConfig(),deliveryConfig:getDeliveryPricingConfig(),markupConfig:getMarkupPricingConfig()}):null;
  const glass=g.fixedGlazing;
+ const glassBays=glass?.bays.filter(item=>placeFacetedGlass(currentGlazing,item,glassKey))??[];
+ const bay=glassBays.find(item=>String(item.bayNumber)===glassBay);
  const units=Array.isArray(inputs.combinationFixedGlazing)?inputs.combinationFixedGlazing:[];
- const bay=glass?.candidates.find(item=>String(item.bayNumber)===glassBay);
  const restricted=inputs.sideSoffitMode==='specified';
  const soffitChoice=inputs.sideSoffitMode==='none'?'none':
   restricted||inputs.soffitMode==='specified'||Number(inputs.soffitMM??150)!==150?'custom':'automatic';
@@ -153,22 +162,22 @@ export default function CombinationDesign(){
  <div className="combination-full"><RoofOptionsPanel title="Glazing Options"><div className="combination-side-grid">
  <fieldset style={{minWidth:0,margin:'14px 0 0',border:'1px solid #d1d5db',borderRadius:8,padding:12}}>
   <legend>Fixed glazing</legend>
-  {!!glass?.candidates.length&&<CombinationPlan geometry={g} selectedGlassBay={bay?.bayNumber} onSelectGlassBay={number=>setGlassBay(String(number))}/>}
+  {!!glassBays.length&&<CombinationPlan geometry={g} pickerBays={glassBays} selectedGlassBay={bay?.bayNumber} onSelectGlassBay={number=>setGlassBay(String(number))}/>}
   <label>Bay<select style={control} value={bay?glassBay:''} onChange={event=>setGlassBay(event.target.value)}>
-   <option value="">{!g.valid?'Enter roof dimensions':glass?.candidates.length?'Select a bay':'No matching 665 mm bay'}</option>
-   {facets.filter(f=>glass?.candidates.some(c=>c.facetId===f.id)).map(f=><optgroup key={f.id} label={f.label}>
-    {glass.candidates.filter(item=>item.facetId===f.id).map(item=><option key={item.bayNumber} value={item.bayNumber}>B{item.bayNumber}</option>)}
+   <option value="">{!g.valid?'Enter roof dimensions':glassBays.length?'Select a bay':'No suitable bay'}</option>
+   {facets.filter(f=>glassBays.some(c=>c.facetId===f.id)).map(f=><optgroup key={f.id} label={f.label}>
+    {glassBays.filter(item=>item.facetId===f.id).map(item=><option key={item.bayNumber} value={item.bayNumber}>B{item.bayNumber}</option>)}
    </optgroup>)}
   </select></label>
   <label>Glass specification<select style={control} value={glassKey} onChange={event=>setGlassKey(event.target.value)}>
    {fixedGlassOptions.map(item=><option key={item.key} value={item.key}>600 mm · {item.label}</option>)}
   </select></label>
   <button type="button" disabled={!bay} onClick={()=>{
-   update('combinationFixedGlazing',[...units,{facetId:bay.facetId,centreMM:bay.centreMM,glassKey}]);
+   commitGlazing(context=>placeFacetedGlass(context,bay,glassKey));
    setGlassBay('');
   }}>Add unit</button>
   {units.map((unit,index)=>{
-   const opening=glass?.openings.find(item=>item.facetId===unit.facetId&&item.centreMM===unit.centreMM);
+   const opening=glass?.openings.find(item=>item.facetId===unit.facetId&&Math.abs(item.centreMM-unit.centreMM)<0.01);
    return <p key={index}>{opening?`B${opening.bayNumber} · ${opening.finish}`:`Unit ${index+1}`}{' '}
     <button type="button" onClick={()=>update('combinationFixedGlazing',units.filter((_,i)=>i!==index))}>Remove unit</button></p>;
   })}
@@ -176,6 +185,9 @@ export default function CombinationDesign(){
  </fieldset>
  <fieldset style={{margin:'14px 0 0',minWidth:0,border:'1px solid #d1d5db',borderRadius:8,padding:12,background:'#fff'}}>
   <legend>Roof vents</legend>
+  <FacetedVentPicker Plan={CombinationPlan} context={currentGlazing} inputStyle={control}
+   onPlace={(bay,code)=>commitGlazing(context=>placeFacetedVent(context,bay,code))}/>
+  <details><summary>Vent settings and removal</summary>
   <label style={{display:'block',maxWidth:280}}>Facet
    <select value={activeVentFacet} onChange={e=>setVentFacet(e.target.value)} style={control}>
     <option value="">{g.valid?'Select a facet':'Enter the roof dimensions to select a facet'}</option>
@@ -194,6 +206,7 @@ export default function CombinationDesign(){
      return {...old,combinationVentQuantities:next};
     })}/>
   </div>}
+  </details>
  </fieldset></div></RoofOptionsPanel></div>
  <div className="combination-full combination-side-grid"> {textField('Delivery postcode (required)','deliveryPostcode','')}{textField('Customer Reference','customerReference','e.g. SMITH')}</div>
  </div>
@@ -205,7 +218,7 @@ export default function CombinationDesign(){
  <CombinationRafterEditor inputs={inputs} geometry={g} materials={materials} onChange={patch=>setInputs(old=>({...old,...patch}))}/>
  </>}
  {admin&&g.rafterWarnings?.map(w=><p key={w} role="status" style={{color:'#92400e'}}>{w}</p>)}
- {g.valid?<section style={box}><h2 style={{fontSize:18,fontWeight:600,margin:'0 0 8px'}}>Plan preview</h2>{g.appliedFacetGeometry?.requiresManufactureReview&&<p role="status" style={{fontWeight:700}}>Survey-adjusted design: materials and price use the applied lengths, angles, pitches and aligned eaves. Manufacture cut release remains pending connection review.</p>}<CombinationPlan geometry={g} onMoveVent={moveVent}/><div style={{color:'#555',lineHeight:1.45,marginTop:8}}><p style={{margin:0}}><strong>Internal width:</strong> {mm(g.widthMM)} mm · <strong>External width:</strong> {mm(g.externalWidthMM)} mm</p><p style={{margin:0}}><strong>Internal projection:</strong> {mm(g.projectionMM)} mm · <strong>External projection:</strong> {mm(g.externalProjectionMM)} mm</p><p style={{margin:0}}><strong>External Finished Height:</strong> {mm(g.finishedHeightMM)} mm</p><div><b>Roof Pitch:</b> {Number(g.pitchDeg).toFixed(1)}°</div><div><b>Tile:</b> {({britmetShingle:'Britmet',liteSlate:'LiteSlate',metrotileShingle:'Metrotile',tapcoSlate:'Tapco'})[inputs.tileProductId]} — <b>{inputs.tileColour}</b></div><div><b>Fascia/Soffit:</b> <b>{inputs.fasciaColour||'White'}</b> · <b>Gutter:</b> {inputs.gutterProfile} / {(inputs.gutterColour||'Black').toLowerCase()}, one outlet</div></div>{admin&&<details style={{marginTop:12}}><summary>Facet dimensions and geometry details</summary><p><strong>Ridge point:</strong> {mm(g.ridge.xMM)} mm from left · {mm(g.ridge.yMM)} mm from house wall</p><table style={{borderCollapse:'collapse',width:'100%'}}><thead><tr>{['Facet','Internal length (mm)','External length (mm)','Pitch',...(g.facetEaves?['Ply-base projection (mm)']:[])].map(s=><th style={{textAlign:'left',border:'1px solid #cbd5e1',padding:6}} key={s}>{s}</th>)}</tr></thead><tbody>{g.facets.map((f,i)=><tr key={f.id}>{[i+1,mm(f.internalLengthMM),mm(f.externalLengthMM),`${mm(f.pitchDeg)}°`,...(g.facetEaves?[mm(g.facetEaves[i].plyBaseWidthMM)]:[])].map((v,j)=><td key={j} style={{border:'1px solid #cbd5e1',padding:6}}>{v}</td>)}</tr>)}</tbody></table><p style={{fontSize:13}}>External dimensions follow the existing style’s ply-base allowances. The dashed centre line marks the ridge datum. Blue lines show trusses and rafters. Member references are preview references; cutting details are not included. Changing roof dimensions or side configuration restores the automatic rafter layout.</p></details>}</section>:<p role="status">{inputs.widthMM&&inputs.projMM?g.errors.join(' '):'Enter width and projection to display the roof plan.'}</p>}
+ {g.valid?<section style={box}><h2 style={{fontSize:18,fontWeight:600,margin:'0 0 8px'}}>Plan preview</h2>{g.appliedFacetGeometry?.requiresManufactureReview&&<p role="status" style={{fontWeight:700}}>Survey-adjusted design: materials and price use the applied lengths, angles, pitches and aligned eaves. Manufacture cut release remains pending connection review.</p>}<CombinationPlan geometry={g} onMoveVent={moveVent} {...planControls}/><div style={{color:'#555',lineHeight:1.45,marginTop:8}}><p style={{margin:0}}><strong>Internal width:</strong> {mm(g.widthMM)} mm · <strong>External width:</strong> {mm(g.externalWidthMM)} mm</p><p style={{margin:0}}><strong>Internal projection:</strong> {mm(g.projectionMM)} mm · <strong>External projection:</strong> {mm(g.externalProjectionMM)} mm</p><p style={{margin:0}}><strong>External Finished Height:</strong> {mm(g.finishedHeightMM)} mm</p><div><b>Roof Pitch:</b> {Number(g.pitchDeg).toFixed(1)}°</div><div><b>Tile:</b> {({britmetShingle:'Britmet',liteSlate:'LiteSlate',metrotileShingle:'Metrotile',tapcoSlate:'Tapco'})[inputs.tileProductId]} — <b>{inputs.tileColour}</b></div><div><b>Fascia/Soffit:</b> <b>{inputs.fasciaColour||'White'}</b> · <b>Gutter:</b> {inputs.gutterProfile} / {(inputs.gutterColour||'Black').toLowerCase()}, one outlet</div></div>{admin&&<details style={{marginTop:12}}><summary>Facet dimensions and geometry details</summary><p><strong>Ridge point:</strong> {mm(g.ridge.xMM)} mm from left · {mm(g.ridge.yMM)} mm from house wall</p><table style={{borderCollapse:'collapse',width:'100%'}}><thead><tr>{['Facet','Internal length (mm)','External length (mm)','Pitch',...(g.facetEaves?['Ply-base projection (mm)']:[])].map(s=><th style={{textAlign:'left',border:'1px solid #cbd5e1',padding:6}} key={s}>{s}</th>)}</tr></thead><tbody>{g.facets.map((f,i)=><tr key={f.id}>{[i+1,mm(f.internalLengthMM),mm(f.externalLengthMM),`${mm(f.pitchDeg)}°`,...(g.facetEaves?[mm(g.facetEaves[i].plyBaseWidthMM)]:[])].map((v,j)=><td key={j} style={{border:'1px solid #cbd5e1',padding:6}}>{v}</td>)}</tr>)}</tbody></table><p style={{fontSize:13}}>External dimensions follow the existing style’s ply-base allowances. The dashed centre line marks the ridge datum. Blue lines show trusses and rafters. Member references are preview references; cutting details are not included. Changing roof dimensions or side configuration restores the automatic rafter layout.</p></details>}</section>:<p role="status">{inputs.widthMM&&inputs.projMM?g.errors.join(' '):'Enter width and projection to display the roof plan.'}</p>}
  {q&&<section style={box} aria-label="Your price"><h2 style={{fontSize:18,fontWeight:600,margin:'0 0 8px'}}>Your price</h2>{q.ready?<><div>Subtotal: <strong>£{q.pricing.net.toFixed(2)}</strong></div>{q.fixedPricing&&<div>Fixed glazing included: £{q.fixedPricing.net.toFixed(2)} ex VAT</div>}<div>VAT ({Number(q.pricing.vatRate*100)}%): £{q.pricing.vat.toFixed(2)}</div><div>Total (gross): <strong>£{q.pricing.gross.toFixed(2)}</strong></div><p style={{fontSize:12,color:'#6b7280',margin:'8px 0 0'}}>Quotations are valid for 31 days.</p></>:<p role="status">{!q.valid?q.errors.join(' '):<>{!q.distanceReady?'Calculate delivery distance before quoting. ':''}{!q.customerReady?'Selected customer details are loading or unavailable. ':''}{q.model.missingPrices?.length?'Configure missing Materials prices in Summary. ':''}{q.model.supplyReviews?.join(' ')}</>}</p>}</section>}
  </main></>;
 }

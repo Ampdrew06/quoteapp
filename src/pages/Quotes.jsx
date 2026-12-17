@@ -1,3 +1,5 @@
+// Edwardian P-Shape document integration
+import {openEdwardianPShape} from './edwardian-p/openEdwardianPShape';
 import {isDoubleEdwardianQuote} from '../lib/Calculations/doubleEdwardianQuotation';
 import {isCombinationQuote} from '../lib/Calculations/combinationQuotation';
 import {isVictorianHippedQuote} from '../lib/Calculations/victorianHippedQuotation';
@@ -80,6 +82,7 @@ export function AdminQuotes() {
     const item = (q || []).find((r) => r?.quote_number === quoteNumber);
     if (!item) return;
     activateDesignRecord(item);
+    if(openEdwardianPShape(item,nav))return;
 
     if(isDoubleEdwardianQuote(item)){nav("/quote/double-edwardian");return;}
     if(isCombinationQuote(item)){nav("/quote/combination");return;}
@@ -142,6 +145,7 @@ const convertToJob = async (quote) => {
   activateDesignRecord({...quote,...updated,inputs_json:updated.inputs_json||quote.inputs_json});
 
   alert(`Quote ${quote.quote_number} converted to Job ${jobNumber}.`);
+  if(openEdwardianPShape(quote,nav))return;
 
   if(isDoubleEdwardianQuote(quote)){nav("/quote/double-edwardian");return;}
   if(isCombinationQuote(quote)){nav("/quote/combination/plan-manufacture");return;}

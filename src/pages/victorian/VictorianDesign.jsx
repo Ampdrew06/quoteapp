@@ -1,3 +1,5 @@
+import {FacetedVentPicker} from '../../components/FacetedGlazingControls';
+import {moveFacetedGlass,moveFacetedVent,placeFacetedGlass,placeFacetedVent} from '../../lib/geometry/facetedGlazingPlacement';
 import RoofOptionsPanel from '../../components/RoofOptionsPanel';
 import {fixedGlassOptions} from '../../lib/fixedGlazingOptions';
 import RoofVentOptions from '../../components/RoofVentOptions';
@@ -45,25 +47,28 @@ export function VictorianDesignContent({five=false}={}){
  const [glassKey,setGlassKey]=useState('glazing_fixed_ambi_neutral_12');
  const glass=g.fixedGlazing;
  const units=Array.isArray(inputs.victorianFixedGlazing)?inputs.victorianFixedGlazing:[];
- const bay=glass?.candidates.find(item=>String(item.bayNumber)===glassBay);
 
  const ventQuantities=inputs.victorianVentQuantities??{};
  const facetOptions=new Map((g.facets??[]).map(facet=>[facet.id,facet.label]));
  for(const id of Object.keys(ventQuantities))if(!facetOptions.has(id))facetOptions.set(id,id);
  const activeVentFacet=facetOptions.has(ventFacet)?ventFacet:'';
  const ventSelection=ventQuantities[activeVentFacet]??{};
- const moveVent=(id,centre)=>setInputs(old=>{
-  const current=geometryBuilder({inputs:old,materials});
-  const vent=current.vents?.openings.find(item=>item.moveId===id);
-  if(!vent||centre==null||![vent.previousCentre,vent.nextCentre].includes(centre))return old;
-  const centres=Object.fromEntries(current.vents.openings.map(item=>[item.moveId,item.moveId===id?centre:item.centre]));
-  const frontPositions={...old.victorianFacetPositionsMM};
-  delete frontPositions[vent.facetId];
-  const next={...old,victorianVentCentres:centres,...(vent.side
-   ?{victorianRearTrussPositionsMM:undefined}:{victorianFacetPositionsMM:frontPositions})};
-  const checked=geometryBuilder({inputs:next,materials});
-  return checked.valid&&checked.vents.openings.some(item=>item.moveId===id&&item.centre===centre)?next:old;
+ const rebuild=next=>geometryBuilder({inputs:next,materials});
+ const glazingContext=(next,built)=>({inputs:next,geometry:built,rebuild,prefix:'victorian'});
+ const currentGlazing=glazingContext(inputs,g);
+ const glassBays=glass?.bays.filter(item=>placeFacetedGlass(currentGlazing,item,glassKey))??[];
+ const bay=glassBays.find(item=>String(item.bayNumber)===glassBay);
+ const commitGlazing=apply=>setInputs(old=>{
+  const built=rebuild(old);
+  if(!built.valid)return old;
+  const changes=apply(glazingContext(old,built));
+  return changes?{...old,...changes}:old;
  });
+ const planControls={
+  onMoveFixedGlazing:(unit,direction)=>commitGlazing(context=>moveFacetedGlass(context,unit,direction)),
+  canMoveFixedGlazing:(unit,direction)=>Boolean(moveFacetedGlass(currentGlazing,unit,direction)),
+ };
+ const moveVent=(id,centre)=>commitGlazing(context=>moveFacetedVent(context,id,centre));
  const q=quotationBuilder({inputs,materials,customer,labourConfig:getLabourPricingConfig(),deliveryConfig:getDeliveryPricingConfig(),markupConfig:getMarkupPricingConfig()});
  const lookup=async()=>{
   const code=String(inputs.deliveryPostcode||'').trim();if(!code){setMessage('Enter a delivery postcode first.');return;}
@@ -112,6 +117,9 @@ export function VictorianDesignContent({five=false}={}){
  }));
  const ventPanel=<fieldset style={{margin:'14px 0 0',minWidth:0,border:'1px solid #d1d5db',borderRadius:8,padding:12,background:'#fff'}}>
   <legend>Roof vents</legend>
+  <FacetedVentPicker Plan={VictorianCustomerPlan} context={currentGlazing} inputStyle={fieldStyle}
+   onPlace={(bay,code)=>commitGlazing(context=>placeFacetedVent(context,bay,code))}/>
+  <details><summary>Vent settings and removal</summary>
   <label style={{display:'block',maxWidth:280}}>Facet
    <select value={activeVentFacet} onChange={e=>setVentFacet(e.target.value)} style={fieldStyle}>
     <option value="">{g.valid?'Select a facet':'Enter the roof dimensions to select a facet'}</option>
@@ -130,6 +138,7 @@ export function VictorianDesignContent({five=false}={}){
      return {...old,victorianVentQuantities:next};
     })}/>
   </div>}
+  </details>
   {q.ventPricing?.count>0&&<p>{q.ventPricing.specification} · £{q.ventPricing.net.toFixed(2)} ex VAT</p>}
  </fieldset>;
  return <><VictorianNavigation five={five}/><main className="vd"><h1>Timberlite {five?'5 Facet Victorian':'Victorian'}</h1><p style={{color:'#555',marginTop:0,marginBottom:14}}>Enter your sizes and options below. We’ll show a plan preview and your price. Frame thickness is defaulted to 70mm, please confirm this when ordering.</p>
@@ -166,23 +175,23 @@ export function VictorianDesignContent({five=false}={}){
   <div className="vd-glazing">
    <fieldset style={{minWidth:0,border:'1px solid #d1d5db',borderRadius:8,padding:12,margin:'14px 0 0'}}>
     <legend>Fixed glazing</legend>
-    {!!glass?.candidates.length&&<VictorianCustomerPlan geometry={g} showSurvey={false}
-      selectedGlassBay={bay?.bayNumber} onSelectGlassBay={number=>setGlassBay(String(number))}/>}
+    {!!glassBays.length&&<VictorianCustomerPlan geometry={g} showSurvey={false}
+      pickerBays={glassBays} selectedGlassBay={bay?.bayNumber} onSelectGlassBay={number=>setGlassBay(String(number))}/>}
     <label>Bay<select style={fieldStyle} value={bay?glassBay:''} onChange={event=>setGlassBay(event.target.value)}>
-     <option value="">{!g.valid?'Enter roof dimensions':glass?.candidates.length?'Select a bay':'No matching 665 mm bay'}</option>
-     {(g.facets??[]).filter(f=>glass?.candidates.some(c=>c.facetId===f.id)).map(f=><optgroup key={f.id} label={f.label}>
-      {glass.candidates.filter(item=>item.facetId===f.id).map(item=><option key={item.bayNumber} value={item.bayNumber}>B{item.bayNumber}</option>)}
+     <option value="">{!g.valid?'Enter roof dimensions':glassBays.length?'Select a bay':'No suitable bay'}</option>
+     {(g.facets??[]).filter(f=>glassBays.some(c=>c.facetId===f.id)).map(f=><optgroup key={f.id} label={f.label}>
+      {glassBays.filter(item=>item.facetId===f.id).map(item=><option key={item.bayNumber} value={item.bayNumber}>B{item.bayNumber}</option>)}
      </optgroup>)}
     </select></label>
     <label>Glass specification<select style={fieldStyle} value={glassKey} onChange={event=>setGlassKey(event.target.value)}>
      {fixedGlassOptions.map(item=><option key={item.key} value={item.key}>600 mm · {item.label}</option>)}
     </select></label>
     <button type="button" disabled={!bay} onClick={()=>{
-     update('victorianFixedGlazing',[...units,{facetId:bay.facetId,centreMM:bay.centreMM,glassKey}]);
+     commitGlazing(context=>placeFacetedGlass(context,bay,glassKey));
      setGlassBay('');
     }}>Add unit</button>
     {units.map((unit,index)=>{
-     const opening=glass?.openings.find(item=>item.facetId===unit.facetId&&item.centreMM===unit.centreMM);
+     const opening=glass?.openings.find(item=>item.facetId===unit.facetId&&Math.abs(item.centreMM-unit.centreMM)<0.01);
      return <p key={index}>{opening?`B${opening.bayNumber} · ${opening.finish}`:`Unit ${index+1}`}{' '}
       <button type="button" onClick={()=>update('victorianFixedGlazing',units.filter((_,i)=>i!==index))}>Remove unit</button></p>;
     })}
@@ -207,9 +216,9 @@ export function VictorianDesignContent({five=false}={}){
  {g.valid&&g.soffitNote&&<p role="status">{g.soffitNote}</p>}
  {!inputs.quoteDisplayed&&g.valid&&(glass?.openings.length>0||g.vents.openings.length>0||g.vents.unplaced.length>0)&&
   <section className="vd-card" style={{marginTop:16}}><h2>Plan preview</h2>
-   <VictorianCustomerPlan geometry={g} onMoveVent={moveVent}/>
+   <VictorianCustomerPlan geometry={g} onMoveVent={moveVent} {...planControls}/>
   </section>}
- {inputs.quoteDisplayed&&<div ref={result}>{g.valid?<GableQuoteResults inputs={inputs} geometry={g} materials={materials} customers={customer?[customer]:[]} quotationBuilder={quotationBuilder} Plan={VictorianCustomerPlan} onMoveVent={moveVent} outletText="one outlet"/>:<p role="alert">{g.errors.join(' ')}</p>}</div>}
+ {inputs.quoteDisplayed&&<div ref={result}>{g.valid?<GableQuoteResults inputs={inputs} geometry={g} materials={materials} customers={customer?[customer]:[]} quotationBuilder={quotationBuilder} Plan={props=><VictorianCustomerPlan {...props} {...planControls}/>} onMoveVent={moveVent} outletText="one outlet"/>:<p role="alert">{g.errors.join(' ')}</p>}</div>}
  <style>{`.vd-contact,.vd-glazing{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}@media(max-width:600px){.vd-glazing{grid-template-columns:1fr}}.vd{max-width:1100px;margin:0 auto;padding:16px;font:14px Inter,system-ui,Arial;color:#111827}.vd h1{font-size:24px;font-weight:700;margin:12px 0 8px}.vd h2{font-size:18px}.vd-card{background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:12px}.vd-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}.vd-grid label{min-width:0}.vd-grid input,.vd-grid select{display:block}.vd-specific{grid-column:1/-1;background:#f8fafc;border:1px solid #e5e7eb;border-radius:8px;padding:12px;margin:16px 0 0}.vd-specific h2{font-size:18px;font-weight:600;margin:0 0 8px}.vd-specific p{margin-bottom:0}.vd-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:14px}.vd-actions button{padding:10px 14px;border-radius:10px;border:1px solid #0ea5e9;background:#0284c7;color:white;font-weight:600;width:100%;cursor:pointer}.vd-actions button:nth-child(2){background:#10b981;border-color:#10b981}.vd-actions button:nth-child(3){background:#64748b;border-color:#64748b}.vd-actions button:disabled{opacity:.5;cursor:default}.vd svg{display:block;width:100%;max-height:800px}.vd details button{margin:8px 8px 8px 0;padding:7px 10px}@media(max-width:600px){.vd-grid{grid-template-columns:1fr 1fr;gap:8px}}`}</style>
  </main></>;
 }

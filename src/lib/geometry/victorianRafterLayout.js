@@ -18,9 +18,12 @@ export function applyVictorianRafterLayout({geometry:g,inputs,jackAt}) {
  const selections=inputs.victorianVentQuantities??{};
  const openings=[],unplaced=[],lockedByFacet={};
  const leftFacet=g.facets[0],rightFacet=g.facets.at(-1);
+ const units=Array.isArray(inputs.victorianFixedGlazing)?inputs.victorianFixedGlazing:[];
  const sidePitch=Math.min(leftFacet.pitchDeg,rightFacet.pitchDeg);
  const rear=resolveEdwardianVents({
-  inputs:{edwardianVentQuantities:{left:selections[leftFacet.id],right:selections[rightFacet.id]},edwardianVentCentres:inputs.victorianVentCentres},
+  inputs:{edwardianVentQuantities:{left:selections[leftFacet.id],right:selections[rightFacet.id]},edwardianVentCentres:inputs.victorianVentCentres,
+   edwardianFixedGlazing:units.flatMap(unit=>unit.facetId===leftFacet.id?[{...unit,facetId:'left'}]:
+    unit.facetId===rightFacet.id?[{...unit,facetId:'right',centreMM:rightFacet.internalLengthMM-unit.centreMM}]:[]) },
   widthMM:g.widthMM,projectionMM:g.projectionMM,ridgeEndYMM:g.ridgeEndYMM,terminalTrussCentreMM:g.terminalTrussCentreMM,
   pitchDeg:sidePitch,frontPositions:[],rearPositions:layout.centresMM.slice(1,-1),
  });
@@ -53,19 +56,20 @@ export function applyVictorianRafterLayout({geometry:g,inputs,jackAt}) {
   }
   if(!side&&selections[f.id]){
    const existing=[...intermediateBars,...jackRafters].filter(r=>r.facetId===f.id).map(r=>r.positionMM);
-   const protectedCentres=[...new Set([
+   const bossCentres=[...new Set([
     ...intermediateBars.filter(r=>r.facetId===f.id&&connectionAt(r.positionMM)!=='jack').map(r=>r.positionMM),
     ...(positions??[]).filter(position=>connectionAt(position)==='boss'),
    ])];
    const ridgeAlong=((g.ridge.xMM-f.start.xMM)*(f.end.xMM-f.start.xMM)+
     (g.ridge.yMM-f.start.yMM)*(f.end.yMM-f.start.yMM))/f.internalLengthMM;
-   const clearOpening=({left,right,low,high})=>protectedCentres.every(centre=>{
+   const clearOpening=({left,right,low,high})=>bossCentres.every(centre=>{
     const near=centre+(ridgeAlong-centre)*low/f.planRunMM,far=centre+(ridgeAlong-centre)*high/f.planRunMM;
     return Math.max(near,far)<left-24||Math.min(near,far)>right+24;
    });
    const vents=resolveVictorianHippedFacetVents({
     facet:f,quantities:selections[f.id],centres:inputs.victorianVentCentres,positions:positions??existing,
-    spacing:665,protectedCentres,clearOpening,avoidCentre:g.frontFacetCount===5?f.internalLengthMM/2:undefined,
+    spacing:665,protectedCentres:[...bossCentres,...units.filter(unit=>unit.facetId===f.id)
+     .flatMap(unit=>[unit.centreMM-332.5,unit.centreMM+332.5])],clearOpening,avoidCentre:g.frontFacetCount===5?f.internalLengthMM/2:undefined,
     hitBoundary:(_,point)=>{
      const t=((point.xMM-f.start.xMM)*(f.end.xMM-f.start.xMM)+(point.yMM-f.start.yMM)*(f.end.yMM-f.start.yMM))/f.internalLengthMM**2;
      const hit=jackAt(f,t,'vent-check');
@@ -104,7 +108,6 @@ export function applyVictorianRafterLayout({geometry:g,inputs,jackAt}) {
  }
  const geometry={...g,valid:errors.length===0,errors,layout,intermediateBars,jackRafters,vents:{openings,unplaced,lockedByFacet}};
  if(geometry.valid){
-  const units=Array.isArray(inputs.victorianFixedGlazing)?inputs.victorianFixedGlazing:[];
   geometry.fixedGlazing=buildVictorianFixedGlazing(geometry,units);
  }
  return geometry;

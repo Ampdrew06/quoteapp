@@ -1,3 +1,4 @@
+import {FacetedGlassArrows,facetDirection} from '../../components/FacetedGlazingControls';
 import GlassBayMarker from '../../components/GlassBayMarker';
 import {roofVentLabel} from '../../lib/Calculations/roofVentPricing';
 import QuotationOutline from '../../components/QuotationOutline';
@@ -20,14 +21,14 @@ export function victorianSurveyChanges(g){
 export function VictorianSurveyNotice(){
  return <p style={{margin:'4px 0',fontSize:'11px'}}><strong>Check survey dimensions before ordering. Red values show adjusted dimensions or angles. Please confirm the sizes and angles shown on the drawing.</strong></p>;
 }
-export default function VictorianCustomerPlan({geometry:g,separateOutlineStrokes=false,showSurvey=true,onMoveVent,onSelectGlassBay,selectedGlassBay}){
+export default function VictorianCustomerPlan({geometry:g,separateOutlineStrokes=false,showSurvey=true,onMoveVent,onSelectGlassBay,selectedGlassBay,pickerId="glass",pickerBays,onMoveFixedGlazing,canMoveFixedGlazing}){
  const minX=Math.min(...g.externalOutline.map(p=>p.xMM)),scale=Math.min(560/g.externalWidthMM,430/g.externalProjectionMM),x=v=>125+(v-minX)*scale,y=v=>105+v*scale,mid=x(g.widthMM/2),bottom=y(g.externalProjectionMM);
  const changes=victorianSurveyChanges(g);
  const poly=points=>points.map(p=>[x(p.xMM),y(p.yMM)]);
  const line=(a,b,stroke,width=2)=><line x1={x(a.xMM)} y1={y(a.yMM)} x2={x(b.xMM)} y2={y(b.yMM)} stroke={stroke} strokeWidth={width}/>;
- const arrowId=onSelectGlassBay?'victorian-picker-arrow':'victorian-customer-arrow';
+ const arrowId=onSelectGlassBay?`victorian-${pickerId}-picker-arrow`:'victorian-customer-arrow';
  const dim=(x1,y1,x2,y2)=><line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#334155" markerStart={`url(#${arrowId})`} markerEnd={`url(#${arrowId})`}/>;
- return <><svg viewBox="0 0 820 670" role={onSelectGlassBay?"group":"img"} aria-label="Victorian plan preview" style={{width:'100%',display:'block',border:'1px solid #f1f5f9',borderRadius:8}}>
+ return <><svg viewBox="0 0 820 670" role={(onSelectGlassBay||onMoveVent||onMoveFixedGlazing)?"group":"img"} aria-label="Victorian plan preview" style={{width:'100%',display:'block',border:'1px solid #f1f5f9',borderRadius:8}}>
  <defs><marker id={arrowId} viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#334155" strokeWidth="2"/></marker></defs>
  <QuotationOutline editable={separateOutlineStrokes} points={poly(g.externalOutline)} fill="#f8fafc" stroke="#64748b"/><QuotationOutline editable={separateOutlineStrokes} points={poly(g.internalOutline)} fill="none" stroke="#111827"/>
  {g.layout.centresMM.map((centre,n)=><g key={n}>{line({xMM:0,yMM:centre},{xMM:g.widthMM,yMM:centre},g.vents?.lockedByFacet[g.facets[0].id]?.some(p=>Math.abs(p-centre)<0.01)?'#0f766e':'#2563eb',3)}{n>0&&<text x={x(g.widthMM)+9} y={y(centre)+4} fontSize="12">{Math.round(centre)}</text>}</g>)}
@@ -49,16 +50,19 @@ export default function VictorianCustomerPlan({geometry:g,separateOutlineStrokes
     return <foreignObject key={direction} x={x(point.xMM)-size/2} y={y(point.yMM)-size/2} width={size} height={size}>
      <button type="button" disabled={centre==null} aria-label={`${label}: ${direction} centre by 50 mm`}
       onClick={()=>onMoveVent(vent.moveId,centre)} style={{display:'block',width:'100%',height:'100%',padding:0,border:'1px solid #0284c7',borderRadius:5,color:centre==null?'#475569':'#fff',background:centre==null?'#e2e8f0':'#0284c7'}}>
-      {index===0?'‹':'›'}
+      {facetDirection(point.xMM-vent.buttonPoints[1-index].xMM,point.yMM-vent.buttonPoints[1-index].yMM)[0]}
      </button>
     </foreignObject>;
    })}
   </g>;
  })}
- {g.fixedGlazing?.openings.map(unit=><polygon key={unit.bayNumber}
+ {g.fixedGlazing?.openings.map(unit=><g key={unit.bayNumber}><polygon
   aria-label={`Fixed glazing in bay B${unit.bayNumber}`}
-  points={poly(unit.corners).map(point=>point.join(',')).join(' ')} fill="#bfdbfe" fillOpacity="0.75" stroke="#2563eb"/>)}
- {onSelectGlassBay&&g.fixedGlazing?.candidates.map(bay=><GlassBayMarker key={bay.bayNumber}
+  points={poly(unit.corners).map(point=>point.join(',')).join(' ')} fill="#bfdbfe" fillOpacity="0.75" stroke="#2563eb"/>
+  {onMoveFixedGlazing&&<FacetedGlassArrows geometry={g} unit={unit} x={x} y={y}
+   onMove={onMoveFixedGlazing} canMove={canMoveFixedGlazing}/>}
+ </g>)}
+ {onSelectGlassBay&&(pickerBays??g.fixedGlazing?.candidates)?.map(bay=><GlassBayMarker key={bay.bayNumber}
   x={x(bay.point.xMM)} y={y(bay.point.yMM)} number={bay.bayNumber}
   selected={bay.bayNumber===selectedGlassBay} onSelect={onSelectGlassBay}/>)}
  {dim(x(0),y(0)-20,x(g.widthMM),y(0)-20)}<text x={mid} y={y(0)-27} textAnchor="middle" fontSize="13">{Math.round(g.widthMM)} int</text>

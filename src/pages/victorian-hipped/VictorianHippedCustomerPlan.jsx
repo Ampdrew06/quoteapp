@@ -5,14 +5,14 @@ import React from 'react';
 const mm=value=>Number(value).toFixed(1).replace(/\.0$/,'');
 // D/O presentation only. All coordinates and dimensions come from the applied
 // roof geometry; the detailed factory plan remains a separate component.
-export default function VictorianHippedCustomerPlan({geometry:g,separateOutlineStrokes=false,onMoveVent,onMoveFixedGlazing,onSelectGlassBay,selectedGlassBay}){
+export default function VictorianHippedCustomerPlan({geometry:g,separateOutlineStrokes=false,onMoveVent,onMoveFixedGlazing,onSelectGlassBay,selectedGlassBay,pickerBays,pickerId}){
  if(!g?.valid)return null;
  const minX=Math.min(...g.externalOutline.map(p=>p.xMM)),maxX=Math.max(...g.externalOutline.map(p=>p.xMM));
  const scale=Math.min(550/(maxX-minX),430/g.externalProjectionMM),left=(820-(maxX-minX)*scale)/2,right=left+(maxX-minX)*scale,top=105,bottom=top+g.externalProjectionMM*scale;
  const x=v=>left+(v-minX)*scale,y=v=>top+v*scale;
  const outline=points=>points.map(p=>[x(p.xMM),y(p.yMM)]);
  const line=(a,b,props={})=><line x1={x(a.xMM)} y1={y(a.yMM)} x2={x(b.xMM)} y2={y(b.yMM)} {...props}/>;
- const markerId=onSelectGlassBay?'vh-customer-arrow-picker':'vh-customer-arrow';
+ const markerId=onSelectGlassBay?`vh-customer-arrow-${pickerId??'picker'}`:'vh-customer-arrow';
  const dimension=(x1,y1,x2,y2,text,vertical=false)=>{
   const cx=(x1+x2)/2,cy=(y1+y2)/2;
   return <g data-dimension={text}><line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#334155" markerStart={`url(#${markerId})`} markerEnd={`url(#${markerId})`}/>
@@ -25,7 +25,7 @@ export default function VictorianHippedCustomerPlan({geometry:g,separateOutlineS
   aria-label={`Fixed glazing in bay B${unit.bayNumber}`}
   points={unit.corners.map(point=>`${x(point.xMM)},${y(point.yMM)}`).join(' ')}
   fill="#bfdbfe" stroke="#2563eb" strokeWidth="1.2"/>)}
- {onSelectGlassBay&&g.rafterLayout.glass?.bays.filter(bay=>g.rafterLayout.glass.candidates.some(candidate=>candidate.bayNumber===bay.bayNumber)).map(bay=>
+ {onSelectGlassBay&&(pickerBays??g.rafterLayout.glass?.bays.filter(bay=>g.rafterLayout.glass.candidates.some(candidate=>candidate.bayNumber===bay.bayNumber)))?.map(bay=>
   <GlassBayMarker key={bay.bayNumber} x={x(bay.point.xMM)} y={y(bay.point.yMM)} number={bay.bayNumber}
    selected={bay.bayNumber===selectedGlassBay} onSelect={onSelectGlassBay}/>) }
  {!onSelectGlassBay&&g.rafterLayout.glass?.bays.map(bay=><text key={bay.bayNumber} x={x(bay.point.xMM)} y={y(bay.point.yMM)}

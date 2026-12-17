@@ -5,7 +5,7 @@
 // outside clipping boundary. Packers do not change this footprint.
 export function calculateHipPerimeterIntersection({
   widthRunMM, projectionRunMM, sideBaseWidthMM, frontBaseWidthMM,
-  timberWidthMM = 45, centreOffsetMM = 0,
+  timberWidthMM = 45, centreOffsetMM = 0, reentrant = false,
 } = {}) {
   const values = [widthRunMM, projectionRunMM, sideBaseWidthMM,
     frontBaseWidthMM, timberWidthMM, centreOffsetMM].map(Number);
@@ -19,13 +19,13 @@ export function calculateHipPerimeterIntersection({
   // A point leaves the assembled outside perimeter at the first face hit.
   const sample = s => {
     const sideExit=(side+s*uy)/ux, frontExit=(front-s*ux)/uy;
-    const t=Math.min(sideExit,frontExit);
+    // At an internal mitre the timber leaves the base after crossing both outside faces.
+    const t=reentrant?Math.max(sideExit,frontExit):Math.min(sideExit,frontExit);
     return {offsetMM:s, distanceMM:t, xMM:s*uy-t*ux,
-      yMM:-s*ux-t*uy, face:Math.abs(sideExit-frontExit)<1e-8?'corner':sideExit<frontExit?'side':'front'};
+      yMM:-s*ux-t*uy, face:Math.abs(sideExit-frontExit)<1e-8?'corner':(reentrant?sideExit>frontExit:sideExit<frontExit)?'side':'front'};
   };
   const samples=[sample(low),sample(high)];
-  // The minimum of two affine exit distances can peak at their crossing,
-  // so test the outside corner as well as both timber edges.
+  // Include the outside corner where the active boundary switches.
   const cornerOffset=front*ux-side*uy;
   if(cornerOffset>low && cornerOffset<high) samples.push(sample(cornerOffset));
   const distances=samples.map(p=>p.distanceMM);

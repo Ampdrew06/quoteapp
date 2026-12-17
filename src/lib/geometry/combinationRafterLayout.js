@@ -26,9 +26,12 @@ export function applyCombinationRafterLayout(g,reference,inputs){
  if(inputs.combinationRearTrussPositionsMM!=null){layout=resolveEdwardianRearTrusses(inputs.combinationRearTrussPositionsMM,reference.terminalTrussCentreMM);if(!layout.valid)errors.push(...layout.errors);}
  const selections=inputs.combinationVentQuantities??{};
  const ventFacets=combinationVentFacets(g),leftFacet=ventFacets[0],rightFacet=ventFacets.at(-1);
+ const units=Array.isArray(inputs.combinationFixedGlazing)?inputs.combinationFixedGlazing:[];
  const sidePitch=Math.min(leftFacet.pitchDeg,rightFacet.pitchDeg);
  const rear=resolveEdwardianVents({
-  inputs:{edwardianVentQuantities:{left:selections.left,right:selections.right},edwardianVentCentres:inputs.combinationVentCentres},
+  inputs:{edwardianVentQuantities:{left:selections.left,right:selections.right},edwardianVentCentres:inputs.combinationVentCentres,
+   edwardianFixedGlazing:units.flatMap(unit=>unit.facetId===leftFacet.id?[{...unit,facetId:'left'}]:
+    unit.facetId===rightFacet.id?[{...unit,facetId:'right',centreMM:rightFacet.internalLengthMM-unit.centreMM}]:[]) },
   widthMM:g.widthMM,projectionMM:g.projectionMM,ridgeEndYMM:g.ridge.yMM,terminalTrussCentreMM:reference.terminalTrussCentreMM,
   pitchDeg:sidePitch,frontPositions:[],rearPositions:layout.centresMM.slice(1,-1),
  });
@@ -68,16 +71,17 @@ export function applyCombinationRafterLayout(g,reference,inputs){
   let centres=positions[f.id],protectedMembers=[];
   if(!side&&selections[f.key]){
    protectedMembers=members.filter(member=>member.kind==='boss');
-   const protectedCentres=protectedMembers.map(member=>member.positionMM);
+   const bossCentres=protectedMembers.map(member=>member.positionMM);
    const along=p=>((p.xMM-f.start.xMM)*(f.end.xMM-f.start.xMM)+(p.yMM-f.start.yMM)*(f.end.yMM-f.start.yMM))/end;
    const ridgeAlong=along(g.ridge),run=Math.abs((f.end.xMM-f.start.xMM)*(g.ridge.yMM-f.start.yMM)-(f.end.yMM-f.start.yMM)*(g.ridge.xMM-f.start.xMM))/end;
-   const clearOpening=({left,right,low,high})=>protectedCentres.every(centre=>{
+   const clearOpening=({left,right,low,high})=>bossCentres.every(centre=>{
     const near=centre+(ridgeAlong-centre)*low/run,far=centre+(ridgeAlong-centre)*high/run;
     return Math.max(near,far)<left-24||Math.min(near,far)>right+24;
    });
    const vents=resolveVictorianHippedFacetVents({
     facet:{...f,id:f.key},quantities:selections[f.key],centres:inputs.combinationVentCentres,
-    positions:centres??members.map(member=>member.positionMM),spacing:665,protectedCentres,clearOpening,
+    positions:centres??members.map(member=>member.positionMM),spacing:665,protectedCentres:[...bossCentres,...units.filter(unit=>unit.facetId===f.id)
+     .flatMap(unit=>[unit.centreMM-332.5,unit.centreMM+332.5])],clearOpening,
     hitBoundary:(_,point)=>{
      const hit=combinationJackAt(g,f,along(point));
      return hit&&{run:Math.hypot(hit.start.xMM-point.xMM,hit.start.yMM-point.yMM)};

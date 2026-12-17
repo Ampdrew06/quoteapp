@@ -6,9 +6,9 @@ import {buildGableQuotation} from '../../lib/Calculations/gableQuotation';
 import {getLabourPricingConfig,getDeliveryPricingConfig,getMarkupPricingConfig} from '../../lib/pricing';
 const card={background:'#fff',border:'1px solid #e5e7eb',borderRadius:12,padding:12,marginTop:16};
 const rounded=v=>Math.round(Number(v)),money=v=>'£'+Number(v).toFixed(2);
-export function GableCustomerPlan({geometry:g,separateOutlineStrokes=false,onMoveVent,onMoveFixedGlazing,onSelectGlassBay,selectedGlassBay}){
+export function GableCustomerPlan({geometry:g,separateOutlineStrokes=false,onMoveVent,onMoveFixedGlazing,onSelectGlassBay,selectedGlassBay,pickerBays,pickerId}){
  const scale=Math.min(560/g.externalWidthMM,430/g.externalProjectionMM),x=v=>125+(v+g.feet[0].hfcMM)*scale,y=v=>105+v*scale,left=x(-g.feet[0].hfcMM),right=x(g.widthMM+g.feet[1].hfcMM),bottom=y(g.externalProjectionMM),mid=x(g.widthMM/2);
- const markerId=onSelectGlassBay?'gable-preview-arrow-picker':'gable-preview-arrow';
+ const markerId=onSelectGlassBay?`gable-preview-arrow-${pickerId??'picker'}`:'gable-preview-arrow';
  const dim=(x1,y1,x2,y2)=><line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#334155" markerStart={`url(#${markerId})`} markerEnd={`url(#${markerId})`}/>;
  return <><svg viewBox="0 0 820 670" role={onSelectGlassBay?"group":"img"} aria-label="Gable plan preview" style={{width:'100%',display:'block',border:'1px solid #f1f5f9',borderRadius:8}}>
  <defs><marker id={markerId} viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10" fill="none" stroke="#334155" strokeWidth="2"/></marker></defs>
@@ -45,7 +45,7 @@ export function GableCustomerPlan({geometry:g,separateOutlineStrokes=false,onMov
    </foreignObject>)}
   </g>;
  })}
- {onSelectGlassBay&&g.fixedGlazing?.bays.filter(bay=>g.fixedGlazing.candidates.some(candidate=>candidate.bayNumber===bay.bayNumber)).map(bay=>
+ {onSelectGlassBay&&(pickerBays??g.fixedGlazing?.bays.filter(bay=>g.fixedGlazing.candidates.some(candidate=>candidate.bayNumber===bay.bayNumber)))?.map(bay=>
   <GlassBayMarker key={bay.bayNumber} x={x(g.widthMM*(bay.facetId==='left'?0.22:0.78))} y={y(bay.centreMM)} number={bay.bayNumber}
    selected={bay.bayNumber===selectedGlassBay} onSelect={onSelectGlassBay}/>) }
  {!onSelectGlassBay&&onMoveFixedGlazing&&g.fixedGlazing?.bays.map(bay=><text key={bay.bayNumber}
@@ -57,7 +57,8 @@ export function GableCustomerPlan({geometry:g,separateOutlineStrokes=false,onMov
    {onMoveFixedGlazing&&[unit.previousCentreMM,unit.nextCentreMM].map((target,i)=><foreignObject key={i}
     x={x(centreX)-12} y={y(centreY)-12+(i?14:-14)} width="24" height="24">
     <button type="button" disabled={target==null} aria-label={`Move fixed glazing in bay B${unit.bayNumber} ${i?'towards front':'towards wall'}`}
-     style={{width:'100%',height:'100%',padding:0}} onClick={()=>onMoveFixedGlazing(unit,target)}>{i?'↓':'↑'}</button>
+     style={{width:'100%',height:'100%',padding:0,border:'1px solid #0284c7',borderRadius:5,
+      color:target==null?'#475569':'#fff',background:target==null?'#e2e8f0':'#0284c7'}} onClick={()=>onMoveFixedGlazing(unit,target)}>{i?'↓':'↑'}</button>
    </foreignObject>)}
   </g>;
  })}

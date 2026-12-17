@@ -36,7 +36,7 @@ export function LayerDrawing({ label, profile, markerId }) {
   const path = outline ? outline.map((p,i)=>`${i?'L':'M'} ${map(p).x} ${map(p).y}`).join(' ')+' Z' : `M ${innerX1} 35 L ${innerX2} 35 L ${outerX2} 82 L ${outerX1} 82 Z`;
   const topStart=outline?map({xMM:0,yMM:0}).x:innerX1;
   const topEnd=outline?map({xMM:internalLengthMM,yMM:0}).x:innerX2;
-  const outerEdge=profile?.jointMethod&&outline?outline.filter(p=>Math.abs(p.yMM-widthMM)<1e-6):null;
+  const outerEdge=(profile?.jointMethod || profile?.provisionalEnds)&&outline?outline.filter(p=>Math.abs(p.yMM-widthMM)<1e-6):null;
   const outerDimX1=outerEdge?.length?map({xMM:Math.min(...outerEdge.map(p=>p.xMM)),yMM:widthMM}).x:outerX1;
   const outerDimX2=outerEdge?.length?map({xMM:Math.max(...outerEdge.map(p=>p.xMM)),yMM:widthMM}).x:outerX2;
   return (
@@ -65,9 +65,9 @@ export function LayerDrawing({ label, profile, markerId }) {
         External {dim(externalLengthMM)} mm
       </text>
 
-      {outline && <text x="180" y="30" fontSize="12" fill="#dc2626" fontWeight="700">{profile.startMitreDeg ? `${dim(profile.startMitreDeg,1).replace(/\.0$/,'')}°` : 'Square'}</text>}
-      {outline && <text x="570" y="30" textAnchor="end" fontSize="12" fill="#dc2626" fontWeight="700">{profile.endMitreDeg ? `${dim(profile.endMitreDeg,1).replace(/\.0$/,'')}°` : 'Square'}</text>}
-      {outline && [
+      {outline && !profile.provisionalEnds && <text x="180" y="30" fontSize="12" fill="#dc2626" fontWeight="700">{profile.startMitreDeg ? `${dim(profile.startMitreDeg,1).replace(/\.0$/,'')}°` : 'Square'}</text>}
+      {outline && !profile.provisionalEnds && <text x="570" y="30" textAnchor="end" fontSize="12" fill="#dc2626" fontWeight="700">{profile.endMitreDeg ? `${dim(profile.endMitreDeg,1).replace(/\.0$/,'')}°` : 'Square'}</text>}
+      {outline && !profile.provisionalEnds && [
         { extension: startOuter, leg: profile.startSquareLegMM, x: 180, side: "start" },
         { extension: endOuter, leg: profile.endSquareLegMM, x: 570, side: "end" },
       ].filter(end => end.extension > 0 && finite(end.leg) > 0).map(end => {
@@ -103,7 +103,7 @@ function BaseLayoutDrawing({ cuts }) {
     <div style={{ marginTop: 6, borderTop: "1px solid #dbe3ec", paddingTop: 7 }}>
       <div style={{ fontSize: 13, fontWeight: 800 }}>Base layout — internal edge</div>
       <div style={{ fontSize: 10, color: "#475569", marginTop: 1 }}>
-        Dark blocks are 48 mm member positions; numbered spaces are clear upstand bays.
+        Dark blocks mark member positions; numbered spaces are clear upstand bays.
       </div>
       <svg viewBox="0 0 620 112" role="img" aria-label="Ring-beam member positions and clear upstand bays" style={{ width: "100%", height: "auto", display: "block" }}>
         {segments.map((segment, index) => {
@@ -146,7 +146,7 @@ function BaseLayoutDrawing({ cuts }) {
   );
 }
 
-export default function ManufacturingRingBeamDrawing({ group, showPackedLayout = true, reviewLabel = true }) {
+export default function ManufacturingRingBeamDrawing({ group, showPackedLayout = true, reviewLabel = true, beamLabel, baseOnly = false }) {
   const cuts = group?.cuts || {};
   const beam = group?.ringBeam || {};
   const references = (group?.manufactureRefs || []).join(" / ");
@@ -169,7 +169,7 @@ export default function ManufacturingRingBeamDrawing({ group, showPackedLayout =
     >
       <div style={{ display: "flex", alignItems: "baseline", gap: 9 }}>
         <div style={{ fontSize: 18, fontWeight: 800 }}>{references}</div>
-        <div style={{ fontSize: 15, fontWeight: 700 }}>{label}</div>
+        <div style={{ fontSize: 15, fontWeight: 700 }}>{beamLabel ?? label}</div>
         <div style={{ marginLeft: "auto", fontSize: 16, fontWeight: 800 }}>
           {quantityText(group?.quantity)}
         </div>
@@ -189,21 +189,21 @@ export default function ManufacturingRingBeamDrawing({ group, showPackedLayout =
         </defs>
       </svg>
 
-      <LayerDrawing label="30×95 PSE" profile={cuts.continuous?.pse30x90} markerId={markerId} />
+      {!baseOnly && <LayerDrawing label="30×95 PSE" profile={cuts.continuous?.pse30x90} markerId={markerId} />}
       <LayerDrawing label="9 mm ply base" profile={cuts.continuous?.ply9Base} markerId={markerId} />
-      <LayerDrawing label="25×50 outer lath" profile={cuts.continuous?.outerLath25x50} markerId={markerId} />
+      {!baseOnly && <LayerDrawing label="25×50 outer lath" profile={cuts.continuous?.outerLath25x50} markerId={markerId} />}
 
       <div style={{ fontSize: 10, color: "#64748b", marginTop: -2 }}>
-        Mitre shapes enlarged for clarity; always work to the printed dimensions.
+        {baseOnly ? "Valley return: base set-out only. Confirm the layer joints and cuts in the factory." : "Mitre shapes enlarged for clarity; always work to the printed dimensions."}
       </div>
 
-      {cuts.continuous?.ply9Base?.outline && <div style={{fontSize:12,margin:'5px 0'}}>
+      {!baseOnly && cuts.continuous?.ply9Base?.outline && <div style={{fontSize:12,margin:'5px 0'}}>
         Ply corner: {cuts.continuous.ply9Base.startMitreDeg ? `start 45° then ${dim(cuts.continuous.ply9Base.startSquareLegMM,1)} mm square leg` : 'start square'} · {cuts.continuous.ply9Base.endMitreDeg ? `end 45° then ${dim(cuts.continuous.ply9Base.endSquareLegMM,1)} mm square leg` : 'end square'}.
       </div>}
       {showPackedLayout && <BaseLayoutDrawing cuts={cuts} />}
 
       <div style={{ marginTop: 3, padding: "7px 9px", background: "#f8fafc", border: "1px solid #dbe3ec", borderRadius: 4, fontSize: 10 }}>
-        <b>Assembly datums:</b> PSE flush to the internal ply edge · outer lath flush to the external ply edge · keep each dark 48 mm member position clear · fit one ply upstand and one finishing lath across every numbered bay · fit two PIR faces per bay.
+        <b>Assembly datums:</b> PSE flush to the internal ply edge · outer lath flush to the external ply edge · keep each dark member position clear · fit one ply upstand and one finishing lath across every numbered bay · fit two PIR faces per bay.
       </div>
 
       <div

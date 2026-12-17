@@ -9,7 +9,7 @@ const actions = { display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 };
 
 export default function LeanToTradeGlazingOptions({
   fixed, onFixedChange, canAddFixed, fixedError, vents, onVentsChange, ventError,
-  inputStyle, buttonStyle,
+  inputStyle, buttonStyle, bayPicker, addInBay, roofVentPanel,
 }) {
   const [selected, setSelected] = useState('');
   const [selectionError, setSelectionError] = useState('');
@@ -38,6 +38,7 @@ export default function LeanToTradeGlazingOptions({
   return <>
     <fieldset style={fieldset}>
       <legend>Fixed glazing</legend>
+      {bayPicker}
       <label>Size and finish
         <select style={selectStyle} value={finish} onChange={event => onFixedChange({ ...settings, finish: event.target.value })}>
           {!fixedGlassOptions.some(option => option.label === finish) &&
@@ -47,14 +48,18 @@ export default function LeanToTradeGlazingOptions({
         </select>
       </label>
       <div style={actions}>
-        <button type="button" style={buttonStyle} onClick={addFixed}>Add unit</button>
+        {addInBay}
+        {!bayPicker&&<button type="button" style={buttonStyle} onClick={addFixed}>Add unit</button>}
         <button type="button" style={removeStyle} disabled={!count}
           onClick={() => { setSelectionError(''); onFixedChange(changeQuantity(count - 1)); }}>Remove unit</button>
       </div>
       {count > 0 && <small>{count} {count === 1 ? 'unit' : 'units'} selected</small>}
+      {bayPicker&&<details><summary>Fixed glazing settings</summary>
+        <button type="button" style={buttonStyle} onClick={addFixed}>Add automatically</button>
+      </details>}
       {fixedError && <p role="status">Check the fixed glazing layout or contact the office for a price.</p>}
     </fieldset>
-    <fieldset style={fieldset}>
+    {roofVentPanel??<fieldset style={fieldset}>
       <legend>Roof vents</legend>
       <label>Size and finish
         <select style={selectStyle} value={selected} onChange={event => { setSelectionError(''); setSelected(event.target.value); }}>
@@ -69,7 +74,7 @@ export default function LeanToTradeGlazingOptions({
       </div>
       {ventCount > 0 && <small>{ventCount} of this size and finish selected</small>}
       {ventError && <p role="status">Check the roof vent layout or contact the office for a price.</p>}
-    </fieldset>
+    </fieldset>}
     {selectionError && <p role="status" style={{ gridColumn: '1 / -1', margin: 0 }}>{selectionError}</p>}
   </>;
 }

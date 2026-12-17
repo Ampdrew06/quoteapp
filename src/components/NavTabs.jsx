@@ -1,94 +1,50 @@
-import "./AppPageLayout.css";
-import {useRememberRoofNavigation,readRoofNavigation,roofFamilyFromPath} from '../lib/roofNavigation';
-import DoubleEdwardianNavigation from '../pages/double-edwardian/DoubleEdwardianNavigation';
-import CombinationNavigation from '../pages/combination/CombinationNavigation';
-import GableNavigation from '../pages/gable/GableNavigation';
-import EdwardianNavigation from '../pages/edwardian/EdwardianNavigation';
-import VictorianNavigation from '../pages/victorian/VictorianNavigation';
-import VictorianHippedNavigation from '../pages/victorian-hipped/VictorianHippedNavigation';
-// src/components/NavTabs.jsx
-import React from "react";
-import { NavLink, useLocation } from "react-router-dom";
-import { isAdminUser, isTradeUser } from "../lib/userRole";
+import React from 'react';
+import {NavLink,useLocation} from 'react-router-dom';
+import {isAdminUser,isTradeUser} from '../lib/userRole';
+import {readRoofNavigation,roofFamilyFromPath,useRememberRoofNavigation} from '../lib/roofNavigation';
+import './AppPageLayout.css';
+import './UnifiedRoofNavigation.css';
 
-const publicTabsLeft = [
-  { to: "/quote", label: "Home", exact: true },
-  { to: "/quote/lean-to", label: "Design/Options", exact: true },
-];
+const sharedPaths=['/quotes','/jobs','/schedule','/customers','/materials','/my-quotes','/tiles-laths','/idiot-list','/summary'];
+const universalTabs=[['/schedule','Schedule'],['/customers','Customers'],['/materials','Materials']];
+const className=({isActive})=>'nav-tab'+(isActive?' nav-tab-active':'');
 
-const adminTabsLeft = [
-  ...publicTabsLeft,
-  { to: "/quote/lean-to/plan-manufacture", label: "Manufacture Book" },
-  { to: "/quote/lean-to/technical", label: "Technical" },
-    {
-    to: "/tiles-laths?mode=auto",
-    label: "Tiles/Laths",
-  },
-  { to: "/idiot-list", label: "Idiot List" },
-  { to: "/summary", label: "Summary" },
-  { to: "/quote/lean-to/quotation", label: "Quotation" },
-  { to: "/quote/lean-to/order-form", label: "Order Form" },
-  { to: "/quotes", label: "Quotes" },
-  { to: "/jobs", label: "Jobs" },
-  { to: "/schedule", label: "Schedule" },
-  { to: "/customers", label: "Customers" },
-];
+export function roofTabs(family,{admin,trade}){
+ const base='/quote/'+family;
+ const lean=family==='lean-to';
+ const tabs=[['/quote','Home'],[base,'Design/Options']];
+ if(family==='gable')tabs.push([base+'/a-frame','A-Frame']);
+ if(!admin)return trade?[...tabs,['/my-quotes','My Quotes']]:tabs;
+ return [...tabs,
+  [base+'/plan-manufacture','Manufacture Book'],
+  [base+'/technical','Technical'],
+  [lean?'/tiles-laths?mode=auto':base+'/tiles-laths','Tiles/Laths'],
+  [lean?'/idiot-list':base+'/idiot-list','Idiot List'],
+  [lean?'/summary':base+'/summary','Summary'],
+  [base+'/quotation','Quotation'],
+  ['/quotes','Quotes'],['/jobs','Jobs'],
+ ];
+}
 
-export default function NavTabs() {
-  const {pathname}=useLocation();
-  const routeFamily=roofFamilyFromPath(pathname);
-  useRememberRoofNavigation(routeFamily);
-  // Shared administration pages return to the roof being worked on.
-  const shared=['/quotes','/jobs','/schedule','/customers','/materials','/my-quotes'].some(p=>pathname===p||pathname.startsWith(p+'/'));
-  const family=shared?readRoofNavigation():routeFamily;
-  if(family==='double-edwardian'&&isAdminUser())return <DoubleEdwardianNavigation showScope={!shared&&!/\/(quotation|order-form)\/?$/.test(pathname)}/>;
-  if(family==='combination'&&isAdminUser())return <CombinationNavigation/>;
-  if(family==='gable')return <GableNavigation/>;
-  if(family==='edwardian')return <EdwardianNavigation/>;
-  if(family==='victorian-hipped')return <VictorianHippedNavigation/>;
-  if(family==='victorian'||family==='victorian-five')return <VictorianNavigation five={family==='victorian-five'}/>;
-  const tabsLeft = isAdminUser() ? adminTabsLeft : [...publicTabsLeft,...(isTradeUser()?[{to:"/my-quotes",label:"My Quotes"}]:[])];
-  return (
-    <div className="print:hidden nav-strip">
-      <div className="nav-inner">
-        {/* Left-side tabs */}
-        <div className="nav-tabs-left">
-          {tabsLeft.map((tab) => (
-            <NavLink
-              key={tab.to}
-              to={tab.to}
-              end={tab.exact}
-              className={({ isActive }) =>
-                "nav-tab" + (isActive ? " nav-tab-active" : "")
-              }
-            >
-              {tab.label}
-            </NavLink>
-          ))}
-        </div>
-
-        {/* Right-side: Print + Materials (Admin only) */}
-{isAdminUser() && (
-  <div className="nav-tabs-right">
-    <button
-      type="button"
-      onClick={() => window.print()}
-      className="nav-tab nav-tab-ghost"
-    >
-      Print
-    </button>
-
-    <NavLink
-      to="/materials"
-      className={({ isActive }) =>
-        "nav-tab" + (isActive ? " nav-tab-active" : "")
-      }
-    >
-      Materials
-    </NavLink>
+export default function NavTabs({family:explicitFamily,onPrint,printDisabled=false}={}){
+ const {pathname}=useLocation();
+ const routeFamily=explicitFamily??roofFamilyFromPath(pathname);
+ useRememberRoofNavigation(routeFamily);
+ const shared=sharedPaths.some(path=>pathname===path||pathname.startsWith(path+'/'));
+ const leanTool=['/tiles-laths','/idiot-list','/summary'].includes(pathname);
+ const family=routeFamily??(shared&&!leanTool?readRoofNavigation():'lean-to');
+ const admin=isAdminUser();
+ const tabs=roofTabs(family,{admin,trade:isTradeUser()});
+ return <nav className="unified-roof-nav nav-strip print:hidden" aria-label="Roof navigation">
+  <div className="nav-inner">
+   <div className="nav-tabs-left">
+    {tabs.map(([to,label])=>
+     <NavLink key={label} to={to} end className={label==='Quotation'&&pathname===`/quote/${family}/order-form`?'nav-tab nav-tab-active':className}>{label}</NavLink>)}
+   </div>
+   {admin&&<div className="nav-tabs-right">
+    <button type="button" className="nav-tab nav-tab-ghost" disabled={printDisabled} onClick={onPrint??(()=>window.print())}>Print</button>
+    {universalTabs.map(([to,label])=><NavLink key={label} to={to} end className={className}>{label}</NavLink>)}
+   </div>}
   </div>
-)}
-      </div>
-    </div>
-  );
+ </nav>;
 }

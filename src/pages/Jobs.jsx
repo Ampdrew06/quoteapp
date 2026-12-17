@@ -1,3 +1,5 @@
+// Edwardian P-Shape document integration
+import {openEdwardianPShape} from './edwardian-p/openEdwardianPShape';
 import {Link} from 'react-router-dom';
 import {isAdminUser} from '../lib/userRole';
 import {setJobScheduleIncluded} from '../lib/schedule';
@@ -86,6 +88,7 @@ if (!s) return jobsOnly;
     const item = (q || []).find((r) => r?.quote_number === quoteNumber);
     if (!item) return;
     activateDesignRecord(item);
+    if(openEdwardianPShape(item,nav))return;
     if(isDoubleEdwardianQuote(item)){nav("/quote/double-edwardian");return;}
     if(isCombinationQuote(item)){nav("/quote/combination/plan-manufacture");return;}
     if(isVictorianHippedQuote(item)){nav("/quote/victorian-hipped/plan-manufacture");return;}
@@ -145,6 +148,7 @@ const convertToJob = async (quote) => {
   activateDesignRecord({...quote,...updated,inputs_json:updated.inputs_json||quote.inputs_json});
 
   alert(`Quote ${quote.quote_number} converted to Job ${jobNumber}.`);
+  if(openEdwardianPShape(quote,nav))return;
 
   if(isDoubleEdwardianQuote(quote)){nav("/quote/double-edwardian");return;}
   if(isCombinationQuote(quote)){nav("/quote/combination/plan-manufacture");return;}

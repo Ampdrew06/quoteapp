@@ -1,16 +1,12 @@
-Edwardian P-Shape geometry preview
+Edwardian P-Shape Design/Options
 
-Copy src into QuoteApp. The archive contains new preview files and the
-P-Shape geometry and Dry Valley modules from the earlier updates.
+Extract into the quoteapp-v2 folder and replace the three matching source
+files. This update uses the /quote/edwardian-p route already installed for
+the earlier preview. Sign in as admin and open the same local address.
 
-In src/app/routes.js add this import alongside the other design pages:
-
-import EdwardianPShapeDesign from '../pages/edwardian-p/EdwardianPShapeDesign';
-
-Add this route inside <Routes>, alongside the other /quote design routes:
-
-<Route path="/quote/edwardian-p" element={<EdwardianPShapeDesign />} />
-
-Run the app, sign in as admin, and open /quote/edwardian-p on the app's
-local address. The reference roof loads automatically. The Home tile can
-stay Coming Soon during geometry review.
+The reference roof loads automatically. Expand Edit rafters below the plan,
+select R26 and click Remove rafter. The plan, member schedule and screwed
+valley connection count update together. Restore reinstates that member.
+Changing the dimensions, pitch, tile system or tail hip clears rafter edits.
+Reset to reference roof restores the test dimensions and automatic framing.
+Edits are for the current design session.

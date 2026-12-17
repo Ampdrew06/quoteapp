@@ -1,3 +1,4 @@
+import {moveEdwardianFixedGlass} from '../../lib/geometry/edwardianGlazingPlacement';
 import FrameThicknessEditor from '../../components/FrameThicknessEditor';
 import EdwardianFacetEditor from './EdwardianFacetEditor';
 import React,{useState,useEffect} from 'react';
@@ -33,8 +34,15 @@ export default function EdwardianDesign(){
   const next={...old,edwardianVentCentres:centres,...(vent.side==='front'
    ?{frontRafterPositionsMM:undefined}:{rearTrussPositionsMM:undefined})};
   const checked=buildEdwardianGeometry({inputs:next,materials});
-  return checked.valid&&checked.vents.openings.some(item=>item.moveId===id&&item.centre===centre)?next:old;
+  return checked.valid&&!checked.fixedGlazing.errors.length&&checked.vents.openings.some(item=>item.moveId===id&&item.centre===centre)?next:old;
  });
+ const moveFixedGlazing=(unit,direction)=>setInputs(old=>{
+  const current=buildEdwardianGeometry({inputs:old,materials});
+  const patch=current.valid&&moveEdwardianFixedGlass(old,materials,current,unit,direction);
+  return patch?{...old,...patch}:old;
+ });
+ const planControls={onMoveFixedGlazing:moveFixedGlazing,
+  canMoveFixedGlazing:(unit,direction)=>Boolean(moveEdwardianFixedGlass(inputs,materials,g,unit,direction))};
  const reset=()=>{if(restoreActiveDesignRecord('edwardian')){setInputs(bindCustomer(normalizeEdwardianDesignInputs(readActiveDesignRecord('edwardian').inputs_json)));setShowQuote(true);}else{clearActiveDesignRecord();setInputs({...edwardianDesignDefaults,selectedCustomerId:getCurrentCustomer()?.id||'retail'});setShowQuote(false);}};
  return <><EdwardianNavigation/><main style={{maxWidth:1100,margin:'0 auto',padding:16,fontFamily:'Inter,system-ui,Arial'}}>
  <h1 style={{fontSize:24,fontWeight:700,margin:'12px 0 8px'}}>Timberlite Edwardian</h1><p style={{color:'#555',marginTop:0,marginBottom:14}}>Enter your sizes and options below. We’ll show a plan preview and your price. Frame thickness is defaulted to 70mm, please confirm this when ordering.</p>
@@ -45,8 +53,8 @@ export default function EdwardianDesign(){
  {g.valid&&g.frontPitchAutoAdjusted&&<p role="status">Sides {g.pitchDeg.toFixed(1)}° · Front automatically adjusted to {g.frontPitchDeg.toFixed(1)}° to place the boss truss 200mm from the wall.</p>}
  {!showQuote&&g.valid&&(g.fixedGlazing.openings.length>0||g.vents.openings.length>0||g.vents.unplaced.length>0)&&
   <section style={{marginTop:16,padding:12,border:'1px solid #e5e7eb',borderRadius:12}}>
-   <h2>Plan preview</h2><EdwardianCustomerPlan geometry={g} onMoveVent={moveVent}/>
+   <h2>Plan preview</h2><EdwardianCustomerPlan geometry={g} onMoveVent={moveVent} {...planControls}/>
   </section>}
- {showQuote&&(g.valid?<GableQuoteResults inputs={inputs} geometry={g} materials={materials} customers={visibleCustomers} quotationBuilder={buildEdwardianQuotation} Plan={EdwardianCustomerPlan} onMoveVent={moveVent} frontPitch={inputs.ridgeMode==='frontPitch'||g.frontPitchAutoAdjusted} outletText="one outlet"/>:<p role="status">{g.errors.join(' ')}</p>)}
+ {showQuote&&(g.valid?<GableQuoteResults inputs={inputs} geometry={g} materials={materials} customers={visibleCustomers} quotationBuilder={buildEdwardianQuotation} Plan={props=><EdwardianCustomerPlan {...props} {...planControls}/>} onMoveVent={moveVent} frontPitch={inputs.ridgeMode==='frontPitch'||g.frontPitchAutoAdjusted} outletText="one outlet"/>:<p role="status">{g.errors.join(' ')}</p>)}
  </main></>;
 }

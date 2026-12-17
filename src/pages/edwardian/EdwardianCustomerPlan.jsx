@@ -2,14 +2,14 @@ import GlassBayMarker from '../../components/GlassBayMarker';
 import {roofVentLabel} from '../../lib/Calculations/roofVentPricing';
 import QuotationOutline from '../../components/QuotationOutline';
 import React from 'react';
-export default function EdwardianCustomerPlan({geometry:g,separateOutlineStrokes=false,onMoveVent,onSelectGlassBay,selectedGlassBay}){
+export default function EdwardianCustomerPlan({geometry:g,separateOutlineStrokes=false,onMoveVent,onSelectGlassBay,selectedGlassBay,pickerId="glass",pickerBays,onMoveFixedGlazing,canMoveFixedGlazing}){
  const scale=Math.min(550/g.externalWidthMM,430/g.externalProjectionMM),x=v=>125+(v+g.externalLeftMM)*scale,y=v=>105+v*scale;
  const left=x(-g.externalLeftMM),right=x(g.widthMM+g.externalRightMM),bottom=y(g.externalProjectionMM),mid=x(g.widthMM/2);
  const line=(x1,y1,x2,y2,props={})=><line x1={x(x1)} y1={y(y1)} x2={x(x2)} y2={y(y2)} {...props}/>;
- const arrowId=onSelectGlassBay?'edwardian-picker-arrow':'edwardian-preview-arrow';
+ const arrowId=onSelectGlassBay?`edwardian-${pickerId}-picker-arrow`:'edwardian-preview-arrow';
  const dim=(x1,y1,x2,y2)=><line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#334155" markerStart={`url(#${arrowId})`} markerEnd={`url(#${arrowId})`}/>;
  const outline=points=>points.map(p=>[x(p.xMM),y(p.yMM)]);
- return <><svg viewBox="0 0 820 670" role={onSelectGlassBay?"group":"img"} aria-label="Edwardian plan preview" style={{width:'100%',display:'block',border:'1px solid #f1f5f9',borderRadius:8}}>
+ return <><svg viewBox="0 0 820 670" role={(onSelectGlassBay||onMoveFixedGlazing||onMoveVent)?"group":"img"} aria-label="Edwardian plan preview" style={{width:'100%',display:'block',border:'1px solid #f1f5f9',borderRadius:8}}>
  <defs><marker id={arrowId} viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10" fill="none" stroke="#334155" strokeWidth="2"/></marker></defs>
  <QuotationOutline editable={separateOutlineStrokes} x={left} y={y(0)} width={g.externalWidthMM*scale} height={g.externalProjectionMM*scale} fill="#f8fafc" stroke="#64748b"/>
  <QuotationOutline editable={separateOutlineStrokes} x={x(0)} y={y(0)} width={g.widthMM*scale} height={g.projectionMM*scale} fill="none" stroke="#111827"/>
@@ -34,16 +34,34 @@ export default function EdwardianCustomerPlan({geometry:g,separateOutlineStrokes
     return <foreignObject key={direction} x={x(point.xMM)-size/2} y={y(point.yMM)-size/2} width={size} height={size}>
      <button type="button" disabled={centre==null} aria-label={`${label}: ${direction} centre by 50 mm`}
       onClick={()=>onMoveVent(vent.moveId,centre)} style={{display:'block',width:'100%',height:'100%',padding:0,border:'1px solid #0284c7',borderRadius:5,color:centre==null?'#475569':'#fff',background:centre==null?'#e2e8f0':'#0284c7'}}>
-      {index===0?'‹':'›'}
+      {vent.side==='front'?['‹','›'][index]:['↑','↓'][index]}
      </button>
     </foreignObject>;
    })}
   </g>;
  })}
- {g.fixedGlazing?.openings.map(unit=><polygon key={unit.bayNumber}
-  aria-label={`Fixed glazing in bay B${unit.bayNumber}`}
-  points={outline(unit.corners).map(point=>point.join(',')).join(' ')} fill="#bfdbfe" fillOpacity="0.75" stroke="#2563eb"/>)}
- {onSelectGlassBay&&g.fixedGlazing?.candidates.map(bay=><GlassBayMarker key={bay.bayNumber}
+ {g.fixedGlazing?.openings.map(unit=>{
+  const label=`Fixed glazing in bay B${unit.bayNumber}`;
+  const front=unit.facetId==='front';
+  const size=22;
+  const centre=unit.point;
+  return <g key={unit.bayNumber} aria-label={label}>
+   <polygon points={outline(unit.corners).map(point=>point.join(',')).join(' ')} fill="#bfdbfe" fillOpacity="0.75" stroke="#2563eb"/>
+   {onMoveFixedGlazing&&[-1,1].map((direction,index)=>{
+    const disabled=!canMoveFixedGlazing?.(unit,direction);
+    const dx=front?direction*13:0,dy=front?0:direction*13;
+    const name=(front?['left','right']:['up','down'])[index];
+    return <foreignObject key={direction} x={x(centre.xMM)+dx-size/2} y={y(centre.yMM)+dy-size/2} width={size} height={size}>
+     <button type="button" disabled={disabled} aria-label={`${label}: move ${name}`}
+      onClick={()=>onMoveFixedGlazing(unit,direction)}
+      style={{display:'block',width:'100%',height:'100%',padding:0,border:'1px solid #0284c7',borderRadius:5,color:disabled?'#475569':'#fff',background:disabled?'#e2e8f0':'#0284c7'}}>
+      {(front?['‹','›']:['↑','↓'])[index]}
+     </button>
+    </foreignObject>;
+   })}
+  </g>;
+ })}
+ {onSelectGlassBay&&(pickerBays??g.fixedGlazing?.candidates)?.map(bay=><GlassBayMarker key={bay.bayNumber}
   x={x(bay.point.xMM)} y={y(bay.point.yMM)} number={bay.bayNumber}
   selected={bay.bayNumber===selectedGlassBay} onSelect={onSelectGlassBay}/>)}
  {dim(x(0),y(0)-20,x(g.widthMM),y(0)-20)}<text x={mid} y={y(0)-27} textAnchor="middle" fontSize="13">{Math.round(g.widthMM)} int</text>

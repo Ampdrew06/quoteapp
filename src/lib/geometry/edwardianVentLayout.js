@@ -6,16 +6,19 @@ export function resolveEdwardianVents({inputs,widthMM,projectionMM,ridgeEndYMM,t
  const centres=inputs.edwardianVentCentres;
  const count=(side,code)=>Number(selections[side]?.[code])||0;
  const half=widthMM/2;
+ const start=31.5-24,length=terminalTrussCentreMM-start+24;
+ const fixedSupports=(filter,offset=0)=>[...new Set((inputs.edwardianFixedGlazing??[])
+  .filter(filter)
+  .flatMap(unit=>[unit.centreMM-332.5-offset,unit.centreMM+332.5-offset]))];
  const front=resolveVictorianHippedFacetVents({
   facet:{id:'front',internalLengthMM:widthMM,pitchDeg:frontPitchDeg,start:{xMM:0,yMM:projectionMM},end:{xMM:widthMM,yMM:projectionMM}},
-  quantities:selections.front,centres,positions:frontPositions,spacing:665,protectedCentres:[],
+  quantities:selections.front,centres,positions:frontPositions,spacing:665,protectedCentres:fixedSupports(unit=>unit.facetId==='front'),
   hitBoundary:(_,point)=>({run:(projectionMM-ridgeEndYMM)*Math.min(point.xMM,widthMM-point.xMM)/half}),
  });
- const start=31.5-24,length=terminalTrussCentreMM-start+24;
  const rear=resolveVictorianHippedFacetVents({
   facet:{id:'rear',internalLengthMM:length,pitchDeg,start:{xMM:0,yMM:start},end:{xMM:0,yMM:start+length}},
   quantities:Object.fromEntries(roofVentOptions.map(({code})=>[code,Math.max(count('left',code),count('right',code))])),
-  centres,positions:rearPositions.map(p=>p-start),spacing:665,protectedCentres:[],hitBoundary:()=>({run:half}),
+  centres,positions:rearPositions.map(p=>p-start),spacing:665,protectedCentres:fixedSupports(unit=>unit.facetId!=='front'&&unit.centreMM<terminalTrussCentreMM,start),hitBoundary:()=>({run:half}),
  });
  const reflect=point=>({...point,xMM:widthMM-point.xMM});
  const openings=front.openings.map(vent=>({...vent,side:'front',moveId:vent.id}));

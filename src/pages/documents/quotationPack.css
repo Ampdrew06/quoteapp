@@ -71,3 +71,10 @@
     break-inside:avoid;
   }
 }
+
+@media print {
+  /* Give the full ridge-height label room while keeping both details grids aligned. */
+  .rd-quotation .rd-q-side > .rd-details {
+    grid-template-columns: 40mm minmax(0, 1fr);
+  }
+}

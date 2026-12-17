@@ -18,16 +18,18 @@ export function buildEdwardianFixedGlazing(g, selections = []) {
       pitch:g.pitchDeg,breakPoint:ridge,eaves:t=>({xMM:width,yMM:t}),run:t=>half*Math.min(1,(projection-t)/(projection-ridge)),
       end:(t,run)=>({xMM:width-run,yMM:t})},
   ];
-  const candidates=[],openings=[],errors=[];
+  const bays=[],candidates=[],openings=[],errors=[];
   let bayNumber=0;
   for(const facet of facets){
     const positions=[...facet.positions].sort((a,b)=>a-b);
     for(let i=1;i<positions.length;i++){
       const left=positions[i-1],right=positions[i];
       bayNumber++;
+      const centreMM=(left+right)/2;
+      bays.push({facetId:facet.id,bayNumber,centreMM,
+        point:facet.end(centreMM,facet.run(centreMM)*0.22)});
       if(Math.abs(right-left-spacingMM)>0.5)continue;
       if(vents.openings.some(vent=>vent.side===facet.id&&vent.left<right-0.01&&vent.right>left+0.01))continue;
-      const centreMM=(left+right)/2;
       const a=centreMM-glassWidthMM/2,b=centreMM+glassWidthMM/2;
       const stations=facet.breakPoint>a&&facet.breakPoint<b?[a,facet.breakPoint,b]:[a,b];
       const slope=1/Math.cos(facet.pitch*Math.PI/180);
@@ -52,5 +54,5 @@ export function buildEdwardianFixedGlazing(g, selections = []) {
     const [bay]=candidates.splice(index,1);
     openings.push({...bay,specification,finish:specification.label});
   }
-  return {candidates,openings,errors};
+  return {bays,candidates,openings,errors};
 }

@@ -1,3 +1,5 @@
+// Edwardian P-Shape document integration
+import {edwardianPShapeDocumentPlan} from '../edwardian-p/EdwardianPShapeDocumentPlan';
 import {buildHippedLeanToFixedGlazing} from '../../lib/geometry/hippedLeanToFixedGlazing';
 import {buildDoubleEdwardianMaterialsModel} from '../../lib/Calculations/doubleEdwardianMaterialsModel';
 import {buildCombinationGeometry} from '../../lib/geometry/combinationGeometry';
@@ -27,6 +29,7 @@ import {DoubleEdwardianPlan} from '../double-edwardian/DoubleEdwardianDesign';
 
 const builders={combination:[buildCombinationGeometry,CombinationPlan],gable:[buildGableGeometry,GableCustomerPlan],edwardian:[buildEdwardianGeometry,EdwardianCustomerPlan],victorian:[buildVictorianGeometry,VictorianCustomerPlan],'victorian-five':[buildVictorianFiveGeometry,VictorianCustomerPlan],'victorian-hipped':[buildVictorianHippedGeometry,VictorianHippedCustomerPlan]};
 export function documentPlan(family,inputs,materials,{separateOutlineStrokes=false,valleyMaterials}={}) {
+ if(family==='edwardian-p')return edwardianPShapeDocumentPlan(inputs,materials);
  if(family==='double-edwardian'){
   const model=inputs.doubleEdwardianFixedGlazing?buildDoubleEdwardianMaterialsModel({inputs,materials}):null;
   const fixed=model?.audits?.fixedGlazing;

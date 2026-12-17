@@ -28,7 +28,7 @@ export function calculateHipManufactureGeometryV2({
   frontHorizontalAllowanceMM,
   sideHorizontalAllowanceMM,
   frontBaseWidthMM, sideBaseWidthMM, hipTimberWidthMM = 45,
-  perimeterProjectionRunMM,
+  perimeterProjectionRunMM, reentrant = false,
 }) {
   const hipWidth = Math.max(0, finiteNumber(hipWidthMM));
   const effectivePitchRun = Math.max(
@@ -152,7 +152,7 @@ export function calculateHipManufactureGeometryV2({
   const perimeterFootprint = usesPerimeter ? calculateHipPerimeterIntersection({
     widthRunMM:hipWidth, projectionRunMM:perimeterProjectionRunMM ?? effectivePitchRun,
     sideBaseWidthMM, frontBaseWidthMM, timberWidthMM:hipTimberWidthMM,
-    centreOffsetMM:0,
+    centreOffsetMM:0,reentrant,
   }) : null;
   if(usesPerimeter && !perimeterFootprint.valid) return {valid:false,reason:perimeterFootprint.error};
   const horizontalFootCutMM = usesPerimeter ? perimeterFootprint.horizontalFootCutMM : projectedHorizontalFootCutMM;

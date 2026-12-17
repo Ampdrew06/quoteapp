@@ -1,3 +1,6 @@
+import FreestyleBeta from '../pages/freestyle/FreestyleBeta';
+import SnapGridDesign from '../pages/SnapGridDesign';
+import VictorianPShapeDesign from '../pages/victorian-p/VictorianPShapeDesign';
 import CustomerRoofDocument from '../pages/documents/CustomerRoofDocument';
 import DoubleEdwardianWorkshop from '../pages/double-edwardian/DoubleEdwardianWorkshop';
 import {workshopTabs} from '../pages/double-edwardian/workshopTabs';
@@ -30,6 +33,7 @@ import GableAFrame from '../pages/gable/GableAFrame';
 import GablePage from '../pages/gable/GablePage';
 import GableDesignPreview from '../pages/gable/GableDesignPreview';
 import CentralBossIntegrationGate from '../components/CentralBossIntegrationGate';
+import EdwardianPShapeDesign from '../pages/edwardian-p/EdwardianPShapeDesign';
 // src/app/routes.js
 
 import { BrowserRouter, Routes, Route, Navigate, useParams } from "react-router-dom";
@@ -86,6 +90,10 @@ export default function AppRoutes() {
         <Route path="/quote/double-edwardian" element={<DoubleEdwardianDesign />} />
 
         {/* Quote style grid */}
+        <Route path="/quote/edwardian-p/technical" element={<EdwardianPShapeDesign technical />} />
+        <Route path="/quote/edwardian-p/summary" element={<EdwardianPShapeDesign summary />} />
+        <Route path="/quote/edwardian-p/tiles-laths" element={<EdwardianPShapeDesign tilesLaths />} />
+        <Route path="/quote/victorian-p" element={<VictorianPShapeDesign />} />
         <Route path="/quote" element={<QuoteWizard />} />
 
         {/* Lean-To main configurator */}
@@ -115,6 +123,9 @@ export default function AppRoutes() {
         <Route path="/quote/edwardian/summary" element={<EdwardianSummary />} />
         <Route path="/quote/edwardian/idiot-list" element={<EdwardianIdiotList />} />
         <Route path="/quote/edwardian" element={<EdwardianDesign />} />
+        <Route path="/quote/edwardian-p" element={<EdwardianPShapeDesign />} />
+        <Route path="/quote/edwardian-p/plan-manufacture" element={<EdwardianPShapeDesign manufacture />} />
+        <Route path="/quote/edwardian-p/idiot-list" element={<EdwardianPShapeDesign checklist />} />
         <Route path="/quote/gable" element={<GablePage />} />
         <Route path="/quote/gable/a-frame" element={<GableAFrame />} />
         <Route path="/quote/gable/idiot-list" element={<GablePage idiotList />} />
@@ -127,6 +138,8 @@ export default function AppRoutes() {
         <Route path="/quote/victorian/idiot-list" element={<VictorianIdiotList />} />
         <Route path="/quote/victorian/summary" element={<VictorianSummary />} />
         <Route path="/quote/victorian/plan-manufacture" element={<VictorianManufacture />} />
+        <Route path="/quote/snap-grid" element={<SnapGridDesign />} />
+        <Route path="/quote/freestyle-beta" element={<FreestyleBeta />} />
         <Route path="/quote/victorian" element={<VictorianDesign />} />
         <Route path="/quote/victorian-five" element={<VictorianDesign five />} />
         <Route path="/quote/victorian-five/plan-manufacture" element={<VictorianManufacture five />} />

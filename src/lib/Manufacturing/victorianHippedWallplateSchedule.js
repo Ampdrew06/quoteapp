@@ -3,13 +3,14 @@ import {calculateWallplateMitreGeometry} from '../geometry/wallplateMitreGeometr
 import {calculateHippedLeanToGeometry} from '../geometry/hippedLeanToGeometry';
 
 // Reuse the regular offset-hipped assembly, including its single-ended case.
-export function buildVictorianHippedWallplateSchedule({geometry:g,materials={}}={}) {
+export function buildVictorianHippedWallplateSchedule({geometry:g,materials={},requestedSidePitchDeg=null}={}) {
  const fail=errors=>({valid:false,errors,wallbars:[],horizontal:null});
  if(!g?.valid)return fail(g?.errors?.length?g.errors:['Valid Victorian Hipped geometry is required.']);
  const depth=220,floor=Number(materials.ring_beam_height_mm??40);
  if(!Number.isFinite(floor)||floor<0)return fail(['Valid ringbeam datum is required.']);
  const hasLeft=g.leftEndType!=='wall',hasRight=g.rightEndType!=='wall';
  const regular=calculateHippedLeanToGeometry({widthMM:g.widthMM,projectionMM:g.projectionMM,pitchDeg:g.pitchDeg,
+  requestedLeftSidePitchDeg:requestedSidePitchDeg,requestedRightSidePitchDeg:requestedSidePitchDeg,
   soffitDepthMM:g.soffitMM,leftHipWidthMM:g.bossInsetMM,rightHipWidthMM:g.bossInsetMM,
   materials:{...materials,wallplate_height_mm:depth,side_frame_thickness_mm:g.frameMM},bossArrangement:'offset',hippedSides:hasLeft?(hasRight?'both':'left'):(hasRight?'right':'none')});
  const joint=regular.leftBossGeometry||regular.rightBossGeometry||null;

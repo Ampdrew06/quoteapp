@@ -385,12 +385,12 @@ plaster_bead_foiled_price: 0,
     200: 27.15, 225: 32.43, 250: 35.13, 300: 39.62, 400: 56.30, // TODO: confirm
   },
 
-  soffit_board_widths_mm: [100, 150, 175, 200],
+  soffit_board_widths_mm: [100, 150, 175, 200, 225],
   soffit_price_per_length_white_mm: {
-    100: 8.89, 150: 11.47, 175: 13.59, 200: 13.59,             // TODO: confirm
+    100: 8.89, 150: 11.47, 175: 13.59, 200: 13.59, 225: 21.06, // TODO: confirm
   },
   soffit_price_per_length_foiled_mm: {
-    100: 18.81, 150: 26.29, 175: 27.19, 200: 29.22,            // TODO: confirm
+    100: 18.81, 150: 26.29, 175: 27.19, 200: 29.22, 225: 45.38, // TODO: confirm
   },
 
     // --- J-Section / J-Trim (5.0 m length) ---
@@ -597,6 +597,15 @@ export async function saveMaterialsToCloud(materials) {
     return false;
   }
 }
+function with225MMSoffitStock(materials) {
+  const widths = materials.soffit_board_widths_mm ?? defaultMaterials.soffit_board_widths_mm;
+  materials.soffit_board_widths_mm = [...new Set([...widths.map(Number), 225])].sort((a, b) => a - b);
+  for (const key of ["soffit_price_per_length_white_mm", "soffit_price_per_length_foiled_mm"]) {
+    materials[key] = { 225: defaultMaterials[key][225], ...materials[key] };
+  }
+  return materials;
+}
+
 export function getMaterials() {
   // ✅ Ensure materials_v1 exists (seed defaults if user cleared localStorage)
   if (typeof window !== "undefined") {
@@ -1719,7 +1728,7 @@ out.watercourse_weight_kg_each = 0.45;
 out.metal = { ...out.metal, watercourse: { ...out.metal?.watercourse,
   piece_len_mm: 2500, effective_cover_mm: 2450,
   weight_kg_each: 0.45, weight_kg_per_piece: 0.45 } };
-return out;
+return with225MMSoffitStock(out);
 
   } catch (e) {
   console.error("getMaterials() FAILED — falling back to defaults", e);
@@ -1874,7 +1883,7 @@ out.watercourse_weight_kg_each = 0.45;
 out.metal = { ...out.metal, watercourse: { ...out.metal?.watercourse,
   piece_len_mm: 2500, effective_cover_mm: 2450,
   weight_kg_each: 0.45, weight_kg_per_piece: 0.45 } };
-return out;
+return with225MMSoffitStock(out);
 
   }
 }

@@ -3,6 +3,11 @@ import {fixedGlassOptions} from '../fixedGlazingOptions';
 const widthMM=600, spacingMM=665;
 const distance=(a,b)=>Math.hypot(a.u-b.u,a.v-b.v);
 
+const depthAt=(outline,u)=>{
+ const section=clip(outline,u,1);
+ return Math.max(0,...section.filter(p=>Math.abs(p.u-u)<0.01).map(p=>p.v));
+};
+
 // Clip the facet to the two parallel sides of the glass.
 function clip(points,edge,sign){
  return points.flatMap((b,i)=>{
@@ -14,7 +19,7 @@ function clip(points,edge,sign){
 }
 
 export function buildVictorianFixedGlazing(g,selections=[]){
- const candidates=[],openings=[],errors=[];
+ const bays=[],candidates=[],openings=[],errors=[];
  let bayNumber=0;
  for(const [i,facet] of g.facets.entries()){
   const left=i===0,right=i===g.facets.length-1,side=left||right;
@@ -33,9 +38,12 @@ export function buildVictorianFixedGlazing(g,selections=[]){
   for(let j=1;j<supports.length;j++){
    const a=supports[j-1],b=supports[j];
    bayNumber++;
+   const centreMM=(a+b)/2;
+   if(b-a>0.01)bays.push({facetId:facet.id,centreMM,bayNumber,startMM:a,endMM:b,
+    point:global({u:centreMM,v:depthAt(outline,centreMM)*0.25})});
    if(Math.abs(b-a-spacingMM)>0.5||a<=0||b>=length)continue;
    if(vents.some(span=>Math.min(...span)<b-0.01&&Math.max(...span)>a+0.01))continue;
-   const centreMM=(a+b)/2,lo=centreMM-widthMM/2,hi=centreMM+widthMM/2;
+   const lo=centreMM-widthMM/2,hi=centreMM+widthMM/2;
    if(members.some(r=>Math.min(local(r.start).u,local(r.end).u)<hi&&Math.max(local(r.start).u,local(r.end).u)>lo&&Math.abs(local(r.start).u-local(r.end).u)>0.5))continue;
    const points=clip(clip(outline,lo,1),hi,-1);
    const depth=(points,u)=>Math.max(0,...points.filter(p=>Math.abs(p.u-u)<0.01).map(p=>p.v));
@@ -59,5 +67,5 @@ export function buildVictorianFixedGlazing(g,selections=[]){
   const [bay]=candidates.splice(index,1);
   openings.push({...bay,specification,finish:specification.label});
  }
- return {candidates,openings,errors};
+ return {bays,candidates,openings,errors};
 }

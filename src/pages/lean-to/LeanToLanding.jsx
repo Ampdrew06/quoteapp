@@ -6,9 +6,10 @@ import {fixedGlazingDefaults,buildLeanToFixedGlazing} from '../../lib/geometry/l
 import {calculateLeanToFixedGlazing, priceLeanToRoof} from '../../lib/Calculations/leanToFixedGlazingPricing';
 import HippedLeanToVentOptions from '../../components/HippedLeanToVentOptions';
 import {buildHippedLeanToVentLayout,hippedVentQuantitiesByProduct} from '../../lib/geometry/hippedLeanToVentLayout';
+import {resolveLeanToRafterLayout} from '../../lib/geometry/leanToRafterLayout';
 import { buildLeanToVentLayout } from '../../lib/geometry/leanToVentLayout';
-import RoofVentOptions from '../../components/RoofVentOptions';
-import {calculateRoofVentPricing} from '../../lib/Calculations/roofVentPricing';
+import {roofVentOptions} from '../../lib/glazingOptions';
+import {calculateRoofVentPricing,roofVentLabel} from '../../lib/Calculations/roofVentPricing';
 import MetrotileCarriageField from "../../components/MetrotileCarriageField";
 import { tileColoursFor } from "../../lib/tileColours";
 import CustomerPicker from '../../components/CustomerPicker';
@@ -153,8 +154,9 @@ const grid2Responsive = {
   const [hippedGlassSpec,setHippedGlassSpec]=useState('glazing_fixed_ambi_neutral_12');
   const [hippedVentQuantities,setHippedVentQuantities]=useState({});
   const [leanToFixedGlazing,setLeanToFixedGlazing]=useState(null);
-  const [leanToBayPickerOpen,setLeanToBayPickerOpen]=useState(false);
   const [leanToGlassBay,setLeanToGlassBay]=useState('');
+  const [leanToVentBay,setLeanToVentBay]=useState('');
+  const [leanToVentCode,setLeanToVentCode]=useState('');
   const [roofVentQuantities,setRoofVentQuantities]=useState({});
   const [roofStyle, setRoofStyle] = useState(location.state?.roofStyle || "leanTo");
   const [bossArrangement, setBossArrangement] = useState("offset");
@@ -1540,6 +1542,10 @@ const canMoveFixedGlazing=(index,delta)=>{
 const moveFixedGlazing=(index,delta)=>{
  if(canMoveFixedGlazing(index,delta))changeFixedGlazing(movedFixedGlazing(index,delta));
 };
+const hasLeanToPlan = Number(widthMM)>0&&Number(projMM)>0;
+const availableLeanToGlassBays = roofStyle==='leanTo'&&hasLeanToPlan
+ ? fixedGlazing.bays.filter(bay=>canPickLeanToGlassBay((bay.left+bay.right)/2)) : [];
+const selectedLeanToGlassBay = availableLeanToGlassBays.find(bay=>String((bay.left+bay.right)/2)===leanToGlassBay);
 const missingWidth = !Number(widthMM);
 const missingProjection = !Number(projMM);
 const missingPostcode = !isAdmin && !String(deliveryPostcode || "").trim();
@@ -1582,6 +1588,86 @@ const leanToPlan = (
     gutterColor={gutterColor}
   />
 );
+const leanToFixedBayPicker = roofStyle==='leanTo' && <>
+ {hasLeanToPlan ? React.cloneElement(leanToPlan,{
+   onMoveVent:undefined,onMoveFixedGlazing:undefined,pickerId:'fixed-glazing',
+   glassBays:availableLeanToGlassBays,selectedGlassBay:leanToGlassBay,
+   onSelectGlassBay:centre=>setLeanToGlassBay(String(centre)),
+ }) : <p>Enter the roof width and projection to see the bays.</p>}
+ <p role="status">{selectedLeanToGlassBay?`Bay B${selectedLeanToGlassBay.index} selected`:
+  hasLeanToPlan&&!availableLeanToGlassBays.length?'No suitable bay available':'Select a bay on the plan.'}</p>
+</>;
+const leanToAddFixedInBay = <button type="button" style={primaryBtn} disabled={!selectedLeanToGlassBay} onClick={()=>{
+   const centre=Number(leanToGlassBay);
+   if(!selectedLeanToGlassBay||!canPickLeanToGlassBay(centre))return;
+   changeFixedGlazing(nextLeanToGlassInBay(centre));
+   setLeanToGlassBay('');
+ }}>Add unit</button>;
+
+const leanToVentSelection=(openings)=>{
+ const quantities={},centres={};
+ let index=0;
+ for(const option of roofVentOptions){
+  const matching=openings.filter(vent=>vent.code===option.code).sort((a,b)=>a.centreMM-b.centreMM);
+  if(matching.length)quantities[option.code]=matching.length;
+  for(const vent of matching)centres[`roof-vent-${++index}`]=vent.centreMM;
+ }
+ return {quantities,offsets:{centres}};
+};
+const ventPlacement=(centreMM)=>{
+ if(!leanToVentCode||!hasLeanToPlan||ventLayout.error)return null;
+ const proposal=leanToVentSelection([...ventLayout.openings,{code:leanToVentCode,centreMM}]);
+ const candidate=buildLeanToVentLayout({...ventLayoutInputs,roofVentQuantities:proposal.quantities,
+  roofVentOffsetsMM:proposal.offsets},m);
+ if(candidate.error||candidate.fixedGlazingError)return null;
+ if(fixedGlazing.openings?.length){
+  const proposedGlass=buildLeanToFixedGlazing({
+   inputs:{widthMM,projMM,leanToRafterPositionsMM,leanToFixedGlazing},
+   materials:m,geometry:leanToManufactureGeom,vents:candidate,
+  });
+  if(proposedGlass.error||fixedGlazing.openings.some(unit=>
+   !proposedGlass.openings?.some(opening=>Math.abs(opening.centreMM-unit.centreMM)<0.001)))return null;
+ }
+ return proposal;
+};
+const ventPlanStations=roofStyle==='leanTo'&&hasLeanToPlan?resolveLeanToRafterLayout({
+ widthMM,positions:ventLayout.positions??leanToRafterPositionsMM,
+ firstCentreMM:m.rafter_first_center_mm??690,spacingMM:m.rafter_spacing_mm??665,
+}).centresMM??[]:[];
+const availableLeanToVentBays=ventPlanStations.slice(1).map((right,index)=>({
+ left:ventPlanStations[index],right,index:index+1,
+})).filter(bay=>!leanToVentCode||ventPlacement((bay.left+bay.right)/2));
+const selectedLeanToVentBay=availableLeanToVentBays.find(bay=>String((bay.left+bay.right)/2)===leanToVentBay);
+const roofVentPanel=<fieldset style={{margin:0,minWidth:0,border:'1px solid #d1d5db',borderRadius:8,padding:10}}>
+ <legend>Roof vents</legend>
+ {hasLeanToPlan&&React.cloneElement(leanToPlan,{onMoveVent:undefined,onMoveFixedGlazing:undefined,pickerId:'roof-vents',
+  glassBays:availableLeanToVentBays,selectedGlassBay:leanToVentBay,
+  onSelectGlassBay:centre=>setLeanToVentBay(String(centre))})}
+ <p role="status">{selectedLeanToVentBay?`Bay B${selectedLeanToVentBay.index} selected`:
+  hasLeanToPlan&&leanToVentCode&&!availableLeanToVentBays.length?'No suitable bay for this vent.':'Select a bay on the plan.'}</p>
+ <label>Size and finish<select style={inputStyle} value={leanToVentCode} onChange={event=>setLeanToVentCode(event.target.value)}>
+  <option value="">Select a roof vent</option>
+  {roofVentOptions.filter(option=>!option.legacy||roofVentQuantities[option.code]>0).map(option=>
+   <option key={option.code} value={option.code}>{roofVentLabel(option)}</option>)}
+ </select></label>
+ <button type="button" style={primaryBtn} disabled={!leanToVentCode||!selectedLeanToVentBay} onClick={()=>{
+  const proposal=ventPlacement(Number(leanToVentBay));
+  if(!selectedLeanToVentBay||!proposal)return;
+  storeRoofVents(proposal.quantities,proposal.offsets);
+  setLeanToVentBay('');
+ }}>Add vent</button>
+ {ventLayout.openings.map(vent=><p key={vent.id}>{roofVentLabel(vent)}{' '}
+  <button type="button" onClick={()=>{
+   const proposal=leanToVentSelection(ventLayout.openings.filter(item=>item.id!==vent.id));
+   storeRoofVents(proposal.quantities,proposal.offsets);
+  }}>Remove vent</button>
+ </p>)}
+ {(ventLayout.error||ventPricing.error)&&<p role="status">{ventLayout.error||ventPricing.error}{' '}
+  <button type="button" onClick={()=>storeRoofVents(roofVentQuantities,{})}>Reset vent positions</button>{' '}
+  <button type="button" onClick={()=>storeRoofVents({},{})}>Remove vents</button>
+ </p>}
+</fieldset>;
+
 const collapseQuoteInputs = showQuote && !tradeSizeBlocked && !quoteInputsExpanded && hippedDesignErrors.length === 0;
 
 const canQuote =
@@ -2508,8 +2594,8 @@ onChange={(e) => {
       gridTemplateColumns: isMobile ? "1fr" : "repeat(2, minmax(0, 1fr))",
       gap: 10,
     }}>
-    {isAdmin&&roofStyle==="leanTo"&&<LeanToFixedGlazingOptions value={leanToFixedGlazing} result={fixedGlazing} pricingError={fixedGlazingPricing.error} onChange={changeFixedGlazing} canSetQuantity={settings=>{const layout=fixedGlazingLayoutWith(settings);return !layout.error&&!layout.fixedGlazingError;}}/>}
-    {tradeGlazing && <LeanToTradeGlazingOptions fixed={leanToFixedGlazing}
+    {isAdmin&&!tradeGlazing&&<LeanToFixedGlazingOptions bayPicker={leanToFixedBayPicker} addInBay={leanToAddFixedInBay} value={leanToFixedGlazing} result={fixedGlazing} pricingError={fixedGlazingPricing.error} onChange={changeFixedGlazing} canSetQuantity={settings=>{const layout=fixedGlazingLayoutWith(settings);return !layout.error&&!layout.fixedGlazingError;}}/>}
+    {tradeGlazing && <LeanToTradeGlazingOptions roofVentPanel={roofVentPanel} bayPicker={leanToFixedBayPicker} addInBay={leanToAddFixedInBay} fixed={leanToFixedGlazing}
       onFixedChange={changeFixedGlazing}
       canAddFixed={settings=>{
         const layout=fixedGlazingLayoutWith(settings);
@@ -2524,33 +2610,12 @@ onChange={(e) => {
         storeRoofVents(quantities,{});
       }}
       inputStyle={inputStyle} buttonStyle={primaryBtn}/>}
-    <details style={{gridColumn:'1 / -1'}} onToggle={event=>{setLeanToBayPickerOpen(event.currentTarget.open);setLeanToGlassBay('');}}>
-      <summary>Choose a bay on the plan</summary>
-      {leanToBayPickerOpen&&Number(widthMM)>0&&Number(projMM)>0&&React.cloneElement(leanToPlan,{
-        onMoveVent:undefined,onMoveFixedGlazing:undefined,
-        glassBays:fixedGlazing.bays.filter(bay=>canPickLeanToGlassBay((bay.left+bay.right)/2)),selectedGlassBay:leanToGlassBay,
-        onSelectGlassBay:centre=>setLeanToGlassBay(String(centre)),
-      })}
-      <button type="button" style={primaryBtn}
-        disabled={!leanToGlassBay||!(Number(widthMM)>0&&Number(projMM)>0)||!canPickLeanToGlassBay(Number(leanToGlassBay))}
-        onClick={()=>{
-          if(!canPickLeanToGlassBay(Number(leanToGlassBay)))return;
-          changeFixedGlazing(nextLeanToGlassInBay(Number(leanToGlassBay)));
-          setLeanToGlassBay('');
-        }}>Add unit in selected bay</button>
-    </details>
-    {roofStyle === "leanTo" && !tradeGlazing && (
-      <RoofVentOptions
-        quantities={roofVentQuantities}
-        pricing={ventPricing}
-        layout={ventLayout}
-        inputStyle={inputStyle}
-        buttonStyle={primaryBtn}
-        onPosition={positionVent}
-        onCentre={() => storeRoofVents(roofVentQuantities, {})}
-        onChange={quantities => storeRoofVents(quantities, {})}
-      />
-    )}
+    {!isAdmin&&!tradeGlazing&&<fieldset style={{margin:0,minWidth:0}}>
+      <legend>Fixed glazing</legend>
+      {leanToFixedBayPicker}
+      {leanToAddFixedInBay}
+    </fieldset>}
+    {!tradeGlazing&&roofVentPanel}
     </div>
   </RoofOptionsPanel>
 )}
@@ -2657,6 +2722,14 @@ setRequestedRightSidePitchDeg={
         buttonStyle={primaryBtn}
         onChange={storeHippedVents}
         onPosition={positionHippedFrontVent}
+        bays={fixedGlazing.bays}
+        renderBayPlan={(bays,selected,onSelect)=>React.cloneElement(designPlan,{
+          glazingBays:bays,selectedGlassBay:selected,onSelectGlassBay:onSelect,
+          onMoveFixedGlazing:undefined,onMoveFrontVent:undefined,onMoveSideVent:undefined,
+        })}
+        checkPlacement={quantities=>!hippedLeanToFixedGlazing.length||
+          !calculateHippedLeanToGeometry({...hippedGeometryInputs,
+            hippedVentQuantities:quantities,hippedLeanToFixedGlazing}).fixedGlazing?.error}
       />
   </div>
  </RoofOptionsPanel>

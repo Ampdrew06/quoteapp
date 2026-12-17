@@ -7,7 +7,7 @@ const finite = (value, fallback = 0) => {
 
 const dim = (value, dp = 0) => finite(value).toFixed(dp);
 
-export default function ManufacturingRoofMemberDrawing({ group }) {
+export default function ManufacturingRoofMemberDrawing({ group, lengthDecimals = 0, showHipToeNote = true }) {
   const profile = group?.profile || {};
   const isJack = group?.type === "jack-rafter";
   const isBossRafter = group?.type === "boss-rafter";
@@ -70,31 +70,31 @@ export default function ManufacturingRoofMemberDrawing({ group }) {
         />
 
         <text x="236" y="65" textAnchor="middle" fontSize="19" fontWeight="700">
-          {dim(profile.externalSlopeLengthMM)} mm
+          {dim(profile.externalSlopeLengthMM, lengthDecimals)} mm
         </text>
         <text x="286" y="151" textAnchor="middle" fontSize="19" fontWeight="700">
-          {dim(profile.internalSlopeLengthMM)} mm
+          {dim(profile.internalSlopeLengthMM, lengthDecimals)} mm
         </text>
 
         <line x1="72" y1="194" x2="143" y2="194" stroke="#64748b" strokeWidth="1.3" />
         <line x1="72" y1="184" x2="72" y2="204" stroke="#64748b" />
         <line x1="143" y1="184" x2="143" y2="204" stroke="#64748b" />
         <text x="107" y="216" textAnchor="middle" fontSize="18" fontWeight="700">
-          {dim(profile.horizontalFootCutMM)} mm
+          {dim(profile.horizontalFootCutMM, lengthDecimals)} mm
         </text>
 
         <line x1="51" y1="133" x2="51" y2="174" stroke="#64748b" strokeWidth="1.3" />
         <line x1="43" y1="133" x2="60" y2="133" stroke="#64748b" />
         <line x1="43" y1="174" x2="60" y2="174" stroke="#64748b" />
         <text x="39" y="158" textAnchor="middle" fontSize="18" fontWeight="700" transform="rotate(-90 39 158)">
-          {dim(profile.verticalFootCutMM)} mm
+          {dim(profile.verticalFootCutMM, lengthDecimals)} mm
         </text>
 
         <line x1={topX+23} y1="43" x2="445" y2="91" stroke="#64748b" strokeWidth="1.3" />
         <line x1={topX+14} y1="43" x2={topX+32} y2="43" stroke="#64748b" />
         <line x1="436" y1="91" x2="454" y2="91" stroke="#64748b" />
         <text x="463" y="68" textAnchor="middle" fontSize="18" fontWeight="700" transform="rotate(-90 463 68)">
-          {dim(profile.topVerticalCutMM)} mm
+          {dim(profile.topVerticalCutMM, lengthDecimals)} mm
         </text>
 
         <text x="150" y="185" fill="#dc2626" fontSize="18" fontWeight="800">
@@ -128,7 +128,7 @@ export default function ManufacturingRoofMemberDrawing({ group }) {
       </svg>
 
       {hookMember && profile.topCutDepartsFromPlumb && <div className="roof-member-note" style={{fontSize:12,fontWeight:700}}>Top-end dimension is the length along the angled cut, not its vertical height.</div>}
-      {group?.type === "hip" && profile.perimeterFootprint && <div className="roof-member-note" style={{fontSize:12,fontWeight:700}}>Initial square toe — trim excess to the perimeter after assembly. Hip packers required. VFC across trimmed foot: {dim(profile.verticalFootCutMM,1)}–{dim(profile.trimmedVfcMaxMM,1)}mm.</div>}
+      {showHipToeNote && group?.type === "hip" && profile.perimeterFootprint && <div className="roof-member-note" style={{fontSize:12,fontWeight:700}}>Initial square toe — trim excess to the perimeter after assembly. Hip packers required. VFC across trimmed foot: {dim(profile.verticalFootCutMM,1)}–{dim(profile.trimmedVfcMaxMM,1)}mm.</div>}
       {isJack && profile.connectionGeometry && <div className="roof-member-note" style={{fontSize:12,fontWeight:700}}>Closest-corner plan clearance: {dim(profile.connectionGeometry.closestCornerGapMM,1)}mm. Opposite-corner gap: {dim(profile.connectionGeometry.farCornerGapMM,1)}mm.</div>}
 
     </div>

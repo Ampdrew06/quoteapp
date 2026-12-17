@@ -3,14 +3,14 @@ import {buildVictorianHippedWallplateSchedule} from '../lib/Manufacturing/victor
 import {WorkshopShape} from './ManufacturingGableTrussPage';
 const mm=n=>Number(n).toFixed(1).replace(/\.0$/,'');
 
-export function VictorianHippedWallplateAssembly({schedule:s}) {
+export function VictorianHippedWallplateAssembly({schedule:s,label="Victorian hipped joint-centred wallplate assembly"}) {
  const a=s.assembly,minX=a.left?.externalFoot.xMM??0,maxX=a.right?.externalFoot.xMM??a.internalWidthMM;
  const scale=Math.min(980/(maxX-minX),280/a.topHeightMM),floorY=365;
  const map=p=>({x:60+(p.xMM-minX)*scale,y:floorY-p.yMM*scale});
  const polygon=ps=>ps.map(p=>{const q=map(p);return `${q.x},${q.y}`;}).join(' ');
  const h=a.horizontal,tl=map(h.topLeft),tr=map(h.topRight),bl=map(h.bottomLeft),br=map(h.bottomRight);
  const dimension=(x1,x2,y,text)=><g><path d={`M${x1},${y-5}V${y+5} M${x2},${y-5}V${y+5} M${x1},${y}H${x2}`} stroke="#64748b" fill="none"/><text x={(x1+x2)/2} y={y-9} textAnchor="middle" fontSize="17" fontWeight="700">{text}</text></g>;
- return <svg viewBox="0 0 1100 455" role="img" aria-label="Victorian hipped joint-centred wallplate assembly">
+ return <svg viewBox="0 0 1100 455" role="img" aria-label={label}>
   <line x1="35" x2="1065" y1={floorY} y2={floorY} stroke="#94a3b8"/>
   <polygon points={polygon([h.topLeft,h.topRight,h.bottomRight,h.bottomLeft])} fill="#dbeafe" stroke="#111827" strokeWidth="2"/>
   {['left','right'].map((side,n)=>{const w=a[side];if(!w)return null;const A=map(w.A),B=map(w.B),C=map(w.C),foot=map(w.externalFoot);return <g key={side}>

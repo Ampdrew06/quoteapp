@@ -1,10 +1,11 @@
-import {resolveVictorianHippedFinishes} from '../../lib/victorianHippedFinishes';
+// Unified roof header integration
+// Edwardian P-Shape document integration
 import {fixedGlazingCustomerNote} from '../../lib/geometry/leanToFixedGlazing';
 import RoofIsometric from './RoofIsometric';
 import ModernOrderForm from './ModernOrderForm';
 import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
 import logo from '../../timberlite-logo-small.jpg';
-import {Link,Navigate,useParams} from 'react-router-dom';
+import {Navigate,useParams} from 'react-router-dom';
 import NavTabs from '../../components/NavTabs';
 import {readActiveDesignRecord} from '../../lib/activeDesignRecord';
 import {getCustomers} from '../../lib/customers';
@@ -15,7 +16,7 @@ import './customerRoofDocument.css';
 import './quotationPack.css';
 import {customerOrderNotes,documentSupplyNotes,orderFormInternalCover,supplyOmissionNotes} from './documentSupplyNotes';
 
-const titles={combination:'Half/Half','lean-to':'Lean-To',gable:'Gable',edwardian:'Edwardian',victorian:'3 Facet Victorian','victorian-five':'5 Facet Victorian','victorian-hipped':'Victorian Hipped Lean-To','double-edwardian':'Double Hipped Edwardian'};
+const titles={'edwardian-p':'Edwardian P-Shape',combination:'Half/Half','lean-to':'Lean-To',gable:'Gable',edwardian:'Edwardian',victorian:'3 Facet Victorian','victorian-five':'5 Facet Victorian','victorian-hipped':'Victorian Hipped Lean-To','double-edwardian':'Double Hipped Edwardian'};
 const products={britmetShingle:'Britmet',britmet:'Britmet',liteSlate:'LiteSlate',liteslate:'LiteSlate',metrotileShingle:'Metrotile',metrotile:'Metrotile',tapcoSlate:'Tapco',tapco:'Tapco'};
 const GBP=new Intl.NumberFormat('en-GB',{style:'currency',currency:'GBP'});
 const money=value=>GBP.format(Number(value));
@@ -26,18 +27,16 @@ const inputDate=value=>{const match=/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(value
 const titleCase=s=>String(s??'').replace(/\b\w/g,c=>c.toUpperCase());
 const company='Unit 2, The Sidings Business Park, Freightliner Road, Hull, HU3 4XA';
 
-const documentInputs=(inputs,family)=>family==='victorian-hipped'
- ? {...inputs,...resolveVictorianHippedFinishes({
-  tileProductId:present(inputs.tileProductId,inputs.tileSystem,inputs.tile_system),
-  tileColour:present(inputs.tileColour,inputs.tileColor,inputs.tile_color),
-  fasciaColour:present(inputs.fasciaColour,titleCase(present(inputs.plasticsColour,inputs.plasticsColor,inputs.plastics_color))),
- })}
- : inputs;
-
 export function roofDocumentData(record,customer,geometry={},family,{includeOrder=false,fixedGlazingOpening,fixedGlazingOpenings=fixedGlazingOpening?[fixedGlazingOpening]:[]}={}) {
- const i=documentInputs(record.inputs_json??{},family),p=record.pricing_json??{},s=p.summary??{};
+ const i=record.inputs_json??{},p=record.pricing_json??{},s=p.summary??{};
  const delivery=record.delivery_address_json??{};
  const supply=documentSupplyNotes(includeOrder && !record.materials_snapshot_json ? {...record,materials_snapshot_json:getMaterials()} : record,family,{includePlasterboard:includeOrder});
+ if(family==='edwardian-p'){
+  supply.notes.push(`Tail ${mm(i.tailWidthMM)} × ${mm(i.tailProjectionMM)}, ${i.tailSide==='left'?'left-hand':'right-hand'}, ${i.tailHip?'hipped':i.tailAgainstWall?'against a wall':'open-ended'}. Lean-to pitch ${(geometry.tailPitchDeg??i.tailPitchDeg)?.toFixed(1)??'—'}°.`);
+  if(geometry.tailOverhangMM>0){
+   supply.notes.push(`${Number(geometry.tailOverhangMM.toFixed(1))} mm tail-end overhang beyond the frame.`);
+  }
+ }
  const valleyScope=family==='double-edwardian'&&p.scope
   ? [p.valley_osb_included?'Rear valley OSB supplied.':'Rear valley OSB not included.',
      p.valley_epdm_included?'Rear valley EPDM materials supplied.':'Rear valley EPDM materials not included.']
@@ -75,7 +74,7 @@ export function roofDocumentData(record,customer,geometry={},family,{includeOrde
   deliveryDate:present(record.requested_delivery_date,i.requestedDeliveryDate,i.requested_delivery_date,''),
   notes:customerOrderNotes(present(record.order_notes,i.orderNotes),excludedSections),
   vents:i.customerSuppliesVents?undefined:present(i.roofWindowVents,i.ventCount),ventSpec:i.customerSuppliesVents?undefined:i.ventSpec,
-  fixedGlazingOpening:fixedUnit,fixedGlazingOpenings, fixedGlazingCount:fixedGlazingOpenings.length,
+  fixedGlazingOpening:fixedUnit, fixedGlazingCount:fixedGlazingOpenings.length,
   glazing:fixedUnit?`${fixedGlazingOpenings.length} ${fixedGlazingOpenings.length===1?"unit · bay":"units · bays"} ${fixedGlazingOpenings.map(unit=>unit.bayNumber).join(", ")}`:present(i.fixedGlazingUnits,i.glazingCount),glassSpec:fixedUnit?.finish??i.glassSpec,uValue:i.uValue,
   paymentTerms:customer?.paymentTerms
  };
@@ -170,23 +169,28 @@ function OrderForm({data:d}){
   {sign}
  </article>;
 }
-export default function CustomerRoofDocument({order=false}){
+export default function CustomerRoofDocument({order=false}={}){
  const {family}=useParams();
+ return <QuotationDocuments key={family+':'+order} family={family} order={order}/>;
+}
+
+function QuotationDocuments({family,order}){
  const record=readActiveDesignRecord(family);
  const [customer,setCustomer]=useState(null);
+ const [includeCAD,setIncludeCAD]=useState(!order);
  const [includeOrder,setIncludeOrder]=useState(true);
  useEffect(()=>{
   let current=true;
   if(record?.customer_id)getCustomers().then(rows=>{if(current)setCustomer(rows.find(row=>row.id===record.customer_id));});
   return ()=>{current=false;};
  },[record?.customer_id]);
- const label=order?'Order Form':includeOrder?'Quotation & Order Form':'Quotation';
+ const label=includeCAD?(includeOrder?'Quotation & Order Form':'Quotation'):'Order Form';
  if(!isAdminUser()||!titles[family])return <Navigate to="/quote" replace/>;
  const pricing=record?.pricing_json;
  const priced=pricing&&[pricing.net,pricing.vat,pricing.gross].every(x=>x!=null&&x!==''&&Number.isFinite(Number(x)));
- const plan=priced?documentPlan(family,record.inputs_json??{},record.materials_snapshot_json??getMaterials(),{separateOutlineStrokes:!order,valleyMaterials:pricing}):{};
+ const plan=priced?documentPlan(family,record.inputs_json??{},record.materials_snapshot_json??getMaterials(),{separateOutlineStrokes:true,valleyMaterials:pricing}):{};
  const ready=record?.quote_number&&priced&&plan.drawing&&(!pricing.provisional||family==='double-edwardian');
- const d=ready?roofDocumentData(record,customer,plan.geometry,family,{includeOrder:order||includeOrder,fixedGlazingOpenings:plan.fixedGlazingOpenings}):null;
+ const d=ready?roofDocumentData(record,customer,plan.geometry,family,{includeOrder,fixedGlazingOpenings:plan.fixedGlazingOpenings}):null;
  const subject=d?`Timberlite ${label} ${d.job||d.quote}${d.reference==='—'?'':' – '+d.reference}`:'';
  const body=`Hello,\n\nPlease find attached your Timberlite ${label.toLowerCase()}.\n\nBest regards, \n\nAndrew Price \nTimberlite Ltd. \nUnit 2, Sidings Business Park, \nFreightliner Road, \nHull, \nHU3 4XA, \n01482 609310`;
  const print=()=>{
@@ -194,18 +198,21 @@ export default function CustomerRoofDocument({order=false}){
   document.title=subject;
   try {window.print();} finally {document.title=original;}
  };
- return <div className={`rd-screen ${order?'rd-portrait':'rd-landscape'}`}>
-  <NavTabs/>
+ return <div className={`rd-screen ${includeCAD?'rd-landscape':'rd-portrait'}`}>
+  <NavTabs family={family} onPrint={print} printDisabled={!ready}/>
   <main>
-   <div className="rd-tools"><h1>{label}</h1><p>{ready?'This document uses the saved design and price. Save design changes before issuing it.':'Open a saved quote or job with a valid design and price, or save it from Design/Options.'}</p>
-    <Link to={`/quote/${family}`}>Design/Options</Link>{' · '}<Link to="/quotes">Quotes</Link>{' · '}<Link to="/jobs">Jobs</Link>
-    {ready&&!order&&<label><input type="checkbox" checked={includeOrder} onChange={e=>setIncludeOrder(e.target.checked)}/> Include order form in PDF</label>}
-    {ready&&<div className="rd-actions"><button type="button" onClick={print}>Print / Save as PDF</button>{d.email&&<a href={`mailto:${encodeURIComponent(d.email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`}>Open email draft</a>}<span>Choose Save as PDF, then attach it to your email.</span></div>}
+   <div className="rd-tools"><h1>Quotation</h1><p>{ready?'This document uses the saved design and price. Save design changes before issuing it.':'Open a saved quote or job with a valid design and price, or save it from Design/Options.'}</p>
+    {ready&&<fieldset className="rd-print-choices">
+     <legend>Include in PDF</legend>
+     <label><input type="checkbox" checked={includeCAD} disabled={includeCAD&&!includeOrder} onChange={e=>setIncludeCAD(e.target.checked)}/> CAD quotation</label>
+     <label><input type="checkbox" checked={includeOrder} disabled={includeOrder&&!includeCAD} onChange={e=>setIncludeOrder(e.target.checked)}/> Order Form</label>
+    </fieldset>}
+    {ready&&<div className="rd-actions">{d.email&&<a href={`mailto:${encodeURIComponent(d.email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`}>Open email draft</a>}<span>Use Print in the header and choose Save as PDF.</span></div>}
    </div>
-   {ready&&(order?<ModernOrderForm key={record.id} data={d}/>:<>
-    <Quotation data={d} drawing={plan.drawing} survey={plan.survey} surveyNotice={plan.surveyNotice} preview={<RoofIsometric family={family} geometry={plan.geometry} tileSurface={plan.tileSurface} roofVentLayout={plan.roofVentLayout} fixedGlazingOpenings={plan.fixedGlazingOpenings} inputs={documentInputs(record.inputs_json??{},family)}/>}/>
-    {includeOrder&&<ModernOrderForm key={record.id} data={d}/>}
-   </>)}
+   {ready&&<>
+    {includeCAD&&<Quotation data={d} drawing={plan.drawing} survey={plan.survey} surveyNotice={plan.surveyNotice} preview={plan.preview??<RoofIsometric family={family} geometry={plan.geometry} tileSurface={plan.tileSurface} roofVentLayout={plan.roofVentLayout} fixedGlazingOpenings={plan.fixedGlazingOpenings} inputs={record.inputs_json??{}}/>}/>}
+    <div style={{display:includeOrder?'contents':'none'}}><ModernOrderForm key={record.id} data={d}/></div>
+   </>}
   </main>
  </div>;
 }
