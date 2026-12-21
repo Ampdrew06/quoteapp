@@ -18,7 +18,7 @@ export default function EdwardianPShapeManufactureCAD({roof,inputs,runs=[]}){
  const returnBase=Number(baseByRun.return??sideBase);
  const frontBase=Number(baseByRun.tail??roof.eaves?.tail.base??inputs.tailBaseWidthMM);
  const mainFrontBase=Number(baseByRun.front??(roof.eaves?sideBase:frontBase));
- const endBase=Number(baseByRun.end??sideBase);
+ const endBase=Number(baseByRun.end??roof.eaves?.tailEnd?.base??sideBase);
  const orientX=value=>left?width-value:value;
  const externalTail=width+(inputs.tailHip?endBase:(roof.openTailAllowanceMM??0));
  const external=[
@@ -99,8 +99,8 @@ export default function EdwardianPShapeManufactureCAD({roof,inputs,runs=[]}){
   const horizontal=inner.yMM===outer.yMM;
   const tagX=(a.xMM+b.xMM)/2+(horizontal?0:21);
   const tagY=(a.yMM+b.yMM)/2+(horizontal?-7:4);
-  const left=x(minX)-42;
-  const keyX=index%2===0?left:left+Math.max(190,(x(maxX)-x(minX))/2);
+  const left=x(minX)+12;
+  const keyX=index%2===0?left:left+(x(maxX)-x(minX))/2;
   const keyY=planEnd+28+Math.floor(index/2)*15;
   return <g key={id} fill="#075985" aria-label={`RB${index+1} · ${label} · ${base.toFixed(1)} mm ply base`}>
    <path d={`M${a.xMM},${a.yMM} L${b.xMM},${b.yMM}`} stroke="#075985" strokeWidth="1.5"/>
@@ -157,7 +157,7 @@ export default function EdwardianPShapeManufactureCAD({roof,inputs,runs=[]}){
   {dimensionX(0,width,-offset(61),`IW ${width} mm`)}
   {dimensionX(0,half,-offset(39),`${half}`)}
   {dimensionX(half,tailRearEnd+overhang,-offset(39),`${tailRearEnd+overhang-half}${showOverhang?' mm to wallplate end':''}`)}
-  {inputs.tailHip&&dimensionX(tailRearEnd,width,-offset(39),`${roof.tailHipRunMM}`)}
+  {inputs.tailHip&&dimensionX(tailRearEnd,width,-offset(39),`${Math.round(roof.tailHipRunMM)}`)}
   {dimensionX(0,edwardian,depth+mainFrontBase+offset(37),`Edwardian IW ${edwardian} mm`)}
   {dimensionX(edwardian,width,depth+mainFrontBase+offset(37),`Tail ${showOverhang?'internal ':''}width ${roof.tailWidthMM} mm`)}
   {dimensionX(-sideBase,edwardian+returnBase,depth+mainFrontBase+offset(57),`Edwardian EW ${Math.round((edwardian+sideBase+returnBase)*10)/10} mm`)}
@@ -173,7 +173,7 @@ export default function EdwardianPShapeManufactureCAD({roof,inputs,runs=[]}){
   {showOverhang&&<text x={x((minX+maxX)/2)} y={y(depth+mainFrontBase)+120} textAnchor="middle"
    fontSize="11" fill="#334155">Tail end overhang {overhang} mm beyond frame</text>}
   {runs.length>0&&<g aria-label="Ring-beam ply base widths">
-   <text x={x(minX)-42} y={planEnd+13} fontSize="11" fontWeight="700" fill="#334155">Ring-beam ply base widths</text>
+   <text x={x(minX)+12} y={planEnd+13} fontSize="11" fontWeight="700" fill="#334155">Ring-beam ply base widths</text>
    {runs.map(drawRingBeamKey)}
   </g>}
  </svg>;

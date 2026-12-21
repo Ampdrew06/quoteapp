@@ -37,7 +37,7 @@ const dimensionFields=[
 ];
 const defaults={
  overallWidthMM:'',overallProjectionMM:'',tailWidthMM:'',tailProjectionMM:'',
- frontFacetCount:3,tailSide:'right',tailEnd:'open',pitchDeg:'',tailPitchOverrideDeg:'',
+ frontFacetCount:3,tailSide:'right',tailEnd:'open',pitchDeg:'',tailPitchOverrideDeg:'',tailHipPitchOverrideDeg:'',
  maxFinishedHeightMM:'',tileProductId:'britmetShingle',soffitMode:'automatic',soffitMM:150,
  tailEndOverhangMM:0,fasciaColour:'White',gutterProfile:'square',gutterColour:'White',tileColour:'Titanium',
  selectedCustomerId:'retail',customerReference:'',deliveryPostcode:'',victorianCornerAngles:null,victorianFacetGeometry:null,rafterPositions:{},
@@ -47,7 +47,7 @@ const pitch=value=>Number(value.toFixed(1));
 
 function planEnvelope(roof){
  const outline=victorianPShapeOffsetOutline(roof,roof.facets.map(facet=>
-  facet.id==='tail-front'?roof.eavesBaseMM.tail:roof.eavesBaseMM.main));
+  facet.id==='tail-front'?roof.eavesBaseMM.tail:facet.id==='tail-end'?roof.eavesBaseMM.tailEnd:roof.eavesBaseMM.main));
  if(!outline.length||outline.some(point=>!point))return null;
  const left=Math.min(...outline.map(point=>point.xMM));
  const right=Math.max(...outline.map(point=>point.xMM));
@@ -252,7 +252,7 @@ export default function VictorianPShapeDesign(){
  if(!isAdminUser())return <main><Link to="/quote">Home</Link><p>The Victorian P-Shape preview is available to administrators.</p></main>;
  const update=(key,value)=>{
   const changesOutline=dimensionFields.some(([field])=>field===key)||key==='frontFacetCount';
-  const changesSupports=changesOutline||['tailSide','tailEnd','pitchDeg','tailPitchOverrideDeg','maxFinishedHeightMM','tileProductId'].includes(key);
+  const changesSupports=changesOutline||['tailSide','tailEnd','tailHipPitchOverrideDeg','pitchDeg','tailPitchOverrideDeg','maxFinishedHeightMM','tileProductId'].includes(key);
   const next={...inputs,
    ...(changesOutline?{victorianCornerAngles:null,victorianFacetGeometry:null}:{}),
    ...(changesSupports?{rafterPositions:{}}:{}),
@@ -295,10 +295,13 @@ export default function VictorianPShapeDesign(){
   setInputs(next);
  };
  const applyRafterPositions=patch=>{
-  if(units.length)return 'Remove glazing before editing rafter positions.';
   const positions=patch?{...inputs.rafterPositions,...patch}:{};
-  if(!applyVictorianPShapeRafterEdits(autoRoof,positions))
+  const nextRoof=applyVictorianPShapeRafterEdits(autoRoof,positions);
+  if(!nextRoof)
    return 'Keep the rafter on the same connections with at least 48 mm between centres.';
+  const onGlazedFacets=members=>members.filter(member=>protectedGroups.has(member.group));
+  if(JSON.stringify(onGlazedFacets(roof.framing))!==JSON.stringify(onGlazedFacets(nextRoof.framing)))
+   return 'Remove glazing on the affected facet before changing its rafters.';
   setInputs({...inputs,rafterPositions:positions});
  };
  const bays=victorianPGlazingBays(roof);
@@ -307,6 +310,7 @@ export default function VictorianPShapeDesign(){
   const opening=victorianPGlazingOpening(bay,unit);
   return opening?[{...unit,...opening,bay}]:[];
  });
+ const protectedGroups=new Set(openings.flatMap(({bay})=>[bay.facet.group,bay.layout?.pairedFacet?.group]));
  const review=roof?.valid&&(view!=='design'||showQuotePreview)?buildVictorianPShapeReview({roof,openings,materials,fasciaFinish:inputs.fasciaColour}):null;
  const reviewMaterials=view==='summary'||view==='checklist'||view==='manufacture'||(view==='design'&&showQuotePreview);
  const tiling=(reviewMaterials||view==='tiles')&&roof?.valid?buildVictorianPShapeTiling({roof,openings,productId:inputs.tileProductId,materials}):null;
@@ -418,6 +422,11 @@ export default function VictorianPShapeDesign(){
     {select('tailSide','Lean-to tail',[['right','Right'],['left','Left']])}
     {select('tailEnd','Tail end',[['open','Open end'],['wall','Against a wall'],['hip','Hipped end']])}
     {inputs.tailEnd==='open'&&field('tailEndOverhangMM','Tail end overhang')}
+    {inputs.tailEnd==='hip'&&<label>Tail side pitch (°)
+     <input type="number" min="0" max="90" step="any" value={inputs.tailHipPitchOverrideDeg??''}
+      placeholder="Auto" onChange={event=>update('tailHipPitchOverrideDeg',event.target.value)}/>
+     {roof.valid&&<small>Hip position: {Math.round(roof.tailHipRunMM)} mm in from tail end · {roof.tailHipPitchDeg.toFixed(1)}°</small>}
+    </label>}
    </div></RoofOptionsPanel>
   <RoofOptionsPanel title="Glazing Options">
    {roof?.valid?<>
@@ -453,7 +462,7 @@ export default function VictorianPShapeDesign(){
   </section>
   {roof?.valid&&<VictorianPShapeEditors
    key={JSON.stringify([inputs.frontFacetCount,inputs.overallWidthMM,inputs.overallProjectionMM,inputs.tailWidthMM,inputs.tailSide])}
-   roof={roof} onFacetChange={applyFacetGeometry} onRafterChange={applyRafterPositions} framingLocked={units.length>0}/>}
+   roof={roof} onFacetChange={applyFacetGeometry} onRafterChange={applyRafterPositions} isFacetLocked={facet=>protectedGroups.has(facet.group)}/>}
   {!roof?<p className="vps-help">Enter all four internal dimensions in millimetres.</p>:<section className="vps-card">
    <h2>Plan preview</h2>
    {roof.valid?<>
@@ -463,7 +472,8 @@ export default function VictorianPShapeDesign(){
      <strong>Finished Height</strong> — {mm(roof.finishedHeightMM)} mm<br/>
      <strong>Tile</strong> — {TILE_PRODUCTS[inputs.tileProductId]?.label} · {inputs.tileColour}<br/>
      <strong>Fascia/Soffit colour</strong> — {inputs.fasciaColour}<br/>
-     <strong>Lean-to soffit</strong> — {(roof.alignedEaves?.tail.soffit??0).toFixed(1)} mm · <strong>Victorian soffit</strong> — {(roof.alignedEaves?.main.soffit??0).toFixed(1)} mm<br/>
+     <strong>Lean-to soffit</strong> — {Math.round(roof.alignedEaves?.tail.soffit??0)} mm · <strong>Victorian soffit</strong> — {Math.round(roof.alignedEaves?.main.soffit??0)} mm<br/>
+     {roof.alignedEaves?.tailSoffitCapped&&<span role="status">Lean-to soffit capped at 200 mm. The main roof soffit was reduced to align the eaves.<br/></span>}
      <strong>Gutter</strong> — {inputs.gutterProfile} / {inputs.gutterColour}
     </p>
    </>:<p role="status">{roof.errors.join(' ')}</p>}

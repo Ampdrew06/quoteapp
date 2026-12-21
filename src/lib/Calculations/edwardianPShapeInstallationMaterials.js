@@ -46,7 +46,7 @@ export function buildEdwardianPShapeInstallationMaterials({roof,inputs,materials
  }else add('Tile starter · all eaves',null,'m used',null);
  const watercourse=buildWatercourseWallbarRequirement({
   leftExternalWallBarSlopeMM:slope(roof.edwardianWidthMM/2+sideBase,roof.edwardianPitchDeg),
-  rightExternalWallBarSlopeMM:inputs.tailHip?slope(roof.tailHipRunMM+sideBase,roof.edwardianPitchDeg):tailAgainstWall?slope(roof.tailProjectionMM+tailBase,roof.tailPitchDeg):0,
+  rightExternalWallBarSlopeMM:inputs.tailHip?slope(roof.tailHipRunMM+(roof.eaves?.tailEnd?.base??sideBase),roof.tailHipPitchDeg):tailAgainstWall?slope(roof.tailProjectionMM+tailBase,roof.tailPitchDeg):0,
  },m);
  add('Aluminium watercourse · sloping wallbars',watercourse.qty,'2.5 m lengths',
   m.watercourse_price_each??m.metal?.watercourse?.price_per_piece);

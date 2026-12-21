@@ -35,7 +35,7 @@ export function buildPShapeHipCuts(roof, inputs, materials) {
       tailWidthMM: roof.tailWidthMM,
       tailProjectionMM: roof.tailProjectionMM,
       tailPitchDeg: roof.tailPitchDeg,
-      sidePitchDeg: roof.edwardianPitchDeg,
+      sidePitchDeg: roof.tailHipPitchDeg??roof.edwardianPitchDeg,
       tailSide: roof.tailSide,
       soffitDepthMM: roof.eaves?.tail.soffit ?? inputs.soffitDepthMM,
       materials,
@@ -60,6 +60,7 @@ export default function EdwardianPShapeHipCuts({ roof, inputs, materials }) {
         }}/> : <p>{refs.join(' / ')} cut dimensions are unavailable for this set-out.</p>}
       </div>)}
     </div>
+    {roof.independentTailHip&&<p>Custom tail side pitch. Confirm the tail hip and valley cuts separately against the workshop set-out.</p>}
     <h3>V1 · Valley hip</h3>
     <p>Pending factory confirmation. Confirm the valley hip cut and rafter connections against the workshop set-out.</p>
     {valley.valid ? <div className="p-book-ring-grid"><ManufacturingRoofMemberDrawing

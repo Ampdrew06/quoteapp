@@ -202,7 +202,8 @@ function WorkshopSheets({roof,review,children}){
    <article className="vps-workshop-profile">
     <h4>V1 · Valley · {precise(roof.valley.lengthToInternalCornerMM)} mm to internal corner</h4>
     <p>Modelled covering length to the outside foot {precise(valleyExternalMM)} mm.</p>
-    {roof.tailEnd==='hip'&&<p>Cut the same square-toe blank as {hips.at(-1)?.ref}. Trim the valley foot to its mitre after assembly.</p>}
+    {roof.tailEnd==='hip'&&!roof.independentTailHip&&<p>Cut the same square-toe blank as {hips.at(-1)?.ref}. Trim the valley foot to its mitre after assembly.</p>}
+    {roof.independentTailHip&&<p>Custom tail side pitch. Confirm the tail hip and valley cuts separately against the workshop set-out.</p>}
     <p>Confirm the valley seat and rafter connections against the workshop set-out.</p>
     {valleyBlank?.valid?<ManufacturingRoofMemberDrawing lengthDecimals={1} showHipToeNote={false} group={{
      type:'hip',manufactureRefs:['V1'],quantity:1,profile:valleyBlank,
@@ -326,7 +327,7 @@ export function VictorianPShapeManufacture({roof,review,inputs,materials,custome
   </ManufacturePlanPage>
   <section className="vps-workshop-sheet vps-wallplate-sheet">
    <h3>Wallplate and boss assembly</h3>
-   <EdwardianPShapeWallplate roof={{...roof,tailSide:inputs.tailSide,tailHipRunMM:roof.tailEnd==='hip'?roof.mainWidthMM/2:0,
+   <EdwardianPShapeWallplate roof={{...roof,tailSide:inputs.tailSide,tailHipRunMM:roof.tailHipRunMM,
     edwardianPitchDeg:roof.mainPitchDeg}} soffitMM={tailSoffit} materials={materials} styleName="Victorian P-Shape"/>
   </section>
   <WorkshopSheets roof={roof} review={review}>

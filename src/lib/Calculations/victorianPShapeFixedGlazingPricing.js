@@ -15,7 +15,7 @@ export function priceVictorianPShapeFixedGlazing({roof,openings,materials,fascia
   if(!glass)return {error:`Select a priced glass specification for ${opening.bay.label}.`};
   const {facet,local}=opening.bay;
   const angle=facet.pitchDeg*Math.PI/180;
-  const base=facet.id==='tail-front'?roof.eavesBaseMM.tail:roof.eavesBaseMM.main;
+  const base=facet.id==='tail-front'?roof.eavesBaseMM.tail:facet.id==='tail-end'?roof.eavesBaseMM.tailEnd:roof.eavesBaseMM.main;
   const eaves=base+Number(materials.eaves_overhang_mm??50);
   const split=opening.corners.length/2;
   const lower=opening.corners.slice(0,split);

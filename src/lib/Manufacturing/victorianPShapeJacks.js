@@ -75,7 +75,7 @@ export function buildVictorianPShapeJackReview(roof,members){
    if(member.connection?.endsWith('-hip'))unresolved.push({ref:member.ref,face:facet.label,reason:'Confirm the hip or boss connection.'});
    continue;
   }
-  const group=facet.id==='tail-front'?'tail':'main';
+  const group=facet.id==='tail-front'?'tail':facet.id==='tail-end'?'tailEnd':'main';
   const footRun=roof.footRunMM[group];
   hipRows.push({ref:member.ref,face:facet.label,support:hip.ref,pitchDeg:facet.pitchDeg,lengthMM:member.lengthMM,
    profile:squareJack(facet,hip,foot,head,footRun)});

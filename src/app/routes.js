@@ -1,3 +1,4 @@
+import HippedBackVictorianPreview from '../pages/hipped-back-victorian/HippedBackVictorianPreview';
 import FreestyleBeta from '../pages/freestyle/FreestyleBeta';
 import SnapGridDesign from '../pages/SnapGridDesign';
 import VictorianPShapeDesign from '../pages/victorian-p/VictorianPShapeDesign';
@@ -88,6 +89,7 @@ export default function AppRoutes() {
         {workshopTabs.map(([page])=><Route key={page} path={`/quote/double-edwardian/${page}`} element={<DoubleEdwardianWorkshop page={page}/>}/>)}
         <Route path="/quote/double-edwardian/summary" element={<DoubleEdwardianSummary />} />
         <Route path="/quote/double-edwardian" element={<DoubleEdwardianDesign />} />
+        <Route path="/quote/hipped-back-victorian" element={<HippedBackVictorianPreview />} />
 
         {/* Quote style grid */}
         <Route path="/quote/edwardian-p/technical" element={<EdwardianPShapeDesign technical />} />

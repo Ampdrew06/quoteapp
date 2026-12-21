@@ -37,7 +37,7 @@ export function victorianPGlazingBays(roof){
   const adjacent=members.slice(1).flatMap((right,index)=>{
    const left=members[index];
    if(!left.parallel||!right.parallel||right.u-left.u<epsilon)return [];
-   return [{key:`${facet.id}/${left.member.id}/${right.member.id}`,low:left.u,high:right.u,
+   return [{key:`${facet.id}/${left.member.id}/${right.member.id}`,low:left.u,high:right.u,supportIds:[left.member.id,right.member.id],
     valley:[left,right].some(row=>row.member.connection==='valley-screwed')}];
   });
   // Short Victorian front facets may have one central support. Offer a
@@ -76,10 +76,14 @@ export function victorianPGlazingOpening(bay,unit){
  const min=Math.max(valleyLimit+halfSupport+edgeGap,
   unit.kind==='fixed'&&facet.id==='victorian-outer-side'?200+halfWidth:0);
  const max=highLimit-halfSupport-edgeGap;
- if(max<min-epsilon)return null;
- const nominal=Math.max(min,Math.min(max,(bay.low+bay.high)/2));
+ const existingBay=unit.kind==='fixed'&&facet.id==='tail-front'&&bay.supportIds&&
+  bay.low>=lowLimit-epsilon&&bay.high<=highLimit+epsilon&&bay.high-bay.low>=2*halfSupport-epsilon;
+ const reuseSupports=existingBay&&Math.abs(unit.offsetMM??0)<epsilon;
+ if(!reuseSupports&&max<min-epsilon)return null;
+ const midpoint=(bay.low+bay.high)/2;
+ const nominal=existingBay?midpoint:Math.max(min,Math.min(max,midpoint));
  const u=nominal+(unit.offsetMM??0);
- if(u<min-epsilon||u>max+epsilon)return null;
+ if(!reuseSupports&&(u<min-epsilon||u>max+epsilon))return null;
  const left=u-halfWidth,right=u+halfWidth;
  const {point,outline}=local;
  const stations=[left,...new Set(outline.map(p=>p.u).filter(p=>p>left&&p<right)),right].sort((a,b)=>a-b);
@@ -98,7 +102,7 @@ export function victorianPGlazingOpening(bay,unit){
   corners=[point(left,centre-depth/2),point(right,centre-depth/2),
    point(right,centre+depth/2),point(left,centre+depth/2)];
  }
- return {corners,band:[u-halfSupport,u+halfSupport],centre:u,min,max};
+ return {corners,band:reuseSupports?[bay.low,bay.high]:[u-halfSupport,u+halfSupport],centre:u,min,max,reuseSupports:Boolean(reuseSupports)};
 }
 
 export function victorianPGlazingFits(bay,unit,otherOpenings){
@@ -129,6 +133,7 @@ export function victorianPGlazingFraming(roof,openings){
  }
  let members=roof.framing;
  for(const group of layouts.values()){
+  if(group.every(item=>item.reuseSupports))continue;
   const {bay}=group[0],{layout,local,facet}=bay;
   const anchors=[layout.low,...group.flatMap(item=>item.band).sort((a,b)=>a-b),layout.high];
   const stations=anchors.slice(1).flatMap((end,index)=>{
@@ -139,8 +144,11 @@ export function victorianPGlazingFraming(roof,openings){
   }).slice(0,-1);
   const inside=u=>u>layout.low+epsilon&&u<layout.high-epsilon;
   const stationFor=(member,frame)=>(frame.along(member.start)+frame.along(member.end))/2;
+  const existingSupports=members.filter(member=>group.some(item=>item.reuseSupports&&item.bay.supportIds.includes(member.id)));
+  const existingIds=new Set(existingSupports.map(member=>member.id));
   const paired=layout.pairedFacet;
   members=members.filter(member=>{
+   if(existingIds.has(member.id))return true;
    if(member.group===facet.group)return !inside(stationFor(member,local));
    if(paired&&member.group===paired.group)return !inside(member.trussStationMM);
    return true;
@@ -152,6 +160,7 @@ export function victorianPGlazingFraming(roof,openings){
     members.push({id:`${layout.key}/${face.id}/${index}`,group:face.group,
      start:frame.point(u,low),end:frame.point(u,high),connection});
    };
+   if(existingSupports.some(member=>Math.abs(stationFor(member,local)-station)<epsilon))continue;
    append(facet,local,station,facet.id==='victorian-valley-side'&&station<roof.tailProjectionMM?'valley-screwed':undefined);
    if(paired){
     const frame=coordinates(paired);

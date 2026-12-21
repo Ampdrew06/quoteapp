@@ -8,14 +8,14 @@ const numericRate=value=>value!=null&&String(value).trim()!==''&&Number.isFinite
 
 export function buildVictorianPShapePerimeter({roof,inputs,materials}){
  const colour=inputs.fasciaColour??'White',profile=inputs.gutterProfile??'square';
- const bases=roof.facets.map(facet=>facet.id==='tail-front'?roof.eavesBaseMM.tail:roof.eavesBaseMM.main);
+ const bases=roof.facets.map(facet=>facet.id==='tail-front'?roof.eavesBaseMM.tail:facet.id==='tail-end'?roof.eavesBaseMM.tailEnd:roof.eavesBaseMM.main);
  const outer=victorianPShapeOffsetOutline(roof,bases);
  if(outer.some(point=>!point))return {valid:false,errors:['Check the external eaves outline.']};
  const frame=Number(materials.side_frame_thickness_mm??70);
  const depth=Number(materials.rafter_depth_mm??220);
  const noSoffit=inputs.soffitMode==='none';
  const rows=roof.facets.map((facet,index)=>{
-  const eaves=facet.id==='tail-front'?roof.alignedEaves?.tail:roof.alignedEaves?.main;
+  const eaves=facet.id==='tail-front'?roof.alignedEaves?.tail:facet.id==='tail-end'?roof.alignedEaves?.tailEnd??roof.alignedEaves?.main:roof.alignedEaves?.main;
   const pitch=facet.pitchDeg*rad;
   return {id:facet.id,label:facet.id==='victorian-valley-side'?'Internal return':facet.label,
    lengthMM:distance(outer[index],outer[index+1]),baseMM:bases[index],pitchDeg:facet.pitchDeg,

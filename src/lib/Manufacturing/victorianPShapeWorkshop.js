@@ -85,7 +85,7 @@ function hipToe(member,outside){
  return {trimMM:Math.min(...distances),footRunMM:Math.max(...distances)};
 }
 
-function hipProfile(hip,outside,index){
+export function buildVictorianHipProfile(hip,outside,index){
  const toe=outside?hipToe(hip,outside):null;
  const plan=length(diff(hip.end,hip.start)),rise=hip.start.zMM-hip.end.zMM;
  const angle=Math.atan2(rise,plan),pitchDeg=deg(angle),ref=`H${index+1}`;
@@ -147,12 +147,28 @@ function beamSeats(edge,members,ref){
  return {seats,upstands,ends,overlaps};
 }
 
+export function buildRingBeamPlanSetout({outline,baseWidthsMM,members,eaveIndexes}) {
+ const edges=outlineEdges(outline);
+ const zero=edges.map(()=>0);
+ const pse=edges.map((_,index)=>eaveIndexes.includes(index)?95:0);
+ const lathInner=baseWidthsMM.map((width,index)=>eaveIndexes.includes(index)?width-50:0);
+ return eaveIndexes.map((index,sequence)=>{
+  const edge=edges[index],ref=`RB${sequence+1}`;
+  const layers=[
+   layerProfile(edges,index,zero,pse,'30 × 90 PSE'),
+   layerProfile(edges,index,zero,baseWidthsMM,'9 mm ply base'),
+   layerProfile(edges,index,lathInner,baseWidthsMM,'25 × 50 outer lath'),
+  ];
+  return {ref,internalMM:edge.run,layers,...beamSeats(edge,members,ref)};
+ });
+}
+
 export function buildVictorianPShapeWorkshop(roof,members=[]){
  const edges=outlineEdges(roof.outline);
  // Facets follow the eaves chain. The outer tail side has a beam only with a hipped tail.
  const eavesCount=roof.facets.length;
  const base=edges.map((_,i)=>i<eavesCount?
-  roof.facets[i].id==='tail-front'?roof.eavesBaseMM.tail:roof.eavesBaseMM.main:
+  roof.facets[i].id==='tail-front'?roof.eavesBaseMM.tail:roof.facets[i].id==='tail-end'?roof.eavesBaseMM.tailEnd:roof.eavesBaseMM.main:
   i===edges.length-2&&roof.tailEnd==='open'?roof.openTailAllowanceMM:0);
  const pse=edges.map((_,i)=>i<eavesCount?95:i===edges.length-2?roof.tailOverhangMM:0);
  const zero=edges.map(()=>0);
@@ -170,15 +186,15 @@ export function buildVictorianPShapeWorkshop(roof,members=[]){
  const outside=offsetCorners(edges,base);
  const hips=roof.hips.map((hip,index)=>{
   if(roof.tailEnd!=='hip'||index!==roof.hips.length-1){
-   return hipProfile(hip,outside.every(Boolean)?outside:null,index);
+   return buildVictorianHipProfile(hip,outside.every(Boolean)?outside:null,index);
   }
   const profile=roof.tailHipProfile;
-  const setOut=hipProfile(hip,null,index);
+  const setOut=buildVictorianHipProfile(hip,null,index);
   return profile?.valid?{...setOut,pitchDeg:profile.hipPitchDeg,
    topEdgeMM:profile.externalSlopeLengthMM,sharedProfile:profile}:setOut;
  });
  // The factory cuts the same square-toe blank for both hips on a hipped tail.
  // The valley still has its own fitted foot and covering geometry.
- const valleyBlank=roof.tailEnd==='hip'?hips.at(-1)?.sharedProfile:roof.valley.hip;
+ const valleyBlank=roof.tailEnd==='hip'&&!roof.independentTailHip?hips.at(-1)?.sharedProfile:roof.valley.hip;
  return {beams,hips,valleyBlank,valleyExternalMM:roof.valley.externalLengthMM};
 }

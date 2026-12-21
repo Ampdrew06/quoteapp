@@ -17,7 +17,7 @@ const draftKey='edwardianPShapeBookDetails';
 function linkedRecord(inputs,removedRafterIds){
  const record=readActiveDesignRecord('edwardian-p');
  const saved=record?.inputs_json;
- const keys=['overallWidthMM','overallProjectionMM','tailWidthMM','tailProjectionMM','tailHip','tailAgainstWall','tailEndOverhangMM','tailSide','pitchDeg','tailPitchOverrideDeg',
+ const keys=['overallWidthMM','overallProjectionMM','tailWidthMM','tailProjectionMM','tailHip','tailAgainstWall','tailEndOverhangMM','tailSide','pitchDeg','tailPitchOverrideDeg','tailHipPitchOverrideDeg',
   'maxFinishedHeightMM','soffitMode','soffitMM','tileProductId','tileColour','fasciaColour','gutterProfile','gutterColour',
   'customerReference','selectedCustomerId','deliveryPostcode'];
  return saved&&keys.every(key=>String(inputs[key]??(key==='tailAgainstWall'?false:''))===String(saved[key]??(key==='tailAgainstWall'?false:'')))&&

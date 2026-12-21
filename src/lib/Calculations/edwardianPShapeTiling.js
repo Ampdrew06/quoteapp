@@ -22,6 +22,8 @@ export function developEdwardianPShapeFacets({roof,inputs,tailRun}){
  const mainPitch=roof.edwardianPitchDeg,tailPitch=roof.tailPitchDeg;
  const mainRun=tailRun*Math.tan(radians(tailPitch))/Math.tan(radians(mainPitch));
  if(!Number.isFinite(mainRun)||mainRun<0)return {valid:false,errors:['Check the eaves extension and roof pitches.']};
+ const endPitch=roof.tailHipPitchDeg??mainPitch;
+ const endRun=roof.independentTailHip?tailRun*Math.tan(radians(tailPitch))/Math.tan(radians(endPitch)):mainRun;
  const half=width/2,totalWidth=width+tailWidth;
  const p=(x,y)=>({x,y});
  // Width calculations are independent of handedness. Use right-tail
@@ -32,7 +34,7 @@ export function developEdwardianPShapeFacets({roof,inputs,tailRun}){
  const returnFront=p(width+mainRun,projection+mainRun);
  const valleyFoot=p(width+mainRun,tailProjection+tailRun);
  const endAllowance=roof.openTailAllowanceMM??0;
- const tailFront=p(totalWidth+(inputs.tailHip?mainRun:endAllowance),tailProjection+tailRun);
+ const tailFront=p(totalWidth+(inputs.tailHip?endRun:endAllowance),tailProjection+tailRun);
  const tailHead=p(totalWidth+(inputs.tailHip?-roof.tailHipRunMM:endAllowance),0);
  const slate=['liteSlate','tapcoSlate'].includes(inputs.tileProductId);
  const ridgeEdge=slate?'gableRidgeWithoutExtraCourse':'ridge';
@@ -43,9 +45,9 @@ export function developEdwardianPShapeFacets({roof,inputs,tailRun}){
   developFacet('tail','Lean-to tail',[boss,valleyFoot,tailFront,tailHead],tailPitch,'y',-1,'wall'),
  ];
  if(inputs.tailHip)facets.push(developFacet('end','Tail end hip',[
-  tailHead,tailFront,p(totalWidth+mainRun,0),
- ],mainPitch,'x',-1));
- return {valid:true,facets,tailRun,mainRun};
+  tailHead,tailFront,p(totalWidth+endRun,0),
+ ],endPitch,'x',-1));
+ return {valid:true,facets,tailRun,mainRun,endRun};
 }
 
 export function buildEdwardianPShapeTiling({roof,inputs}){
@@ -55,5 +57,5 @@ export function buildEdwardianPShapeTiling({roof,inputs}){
  const warnings=result.warnings.map(note=>note.includes('round up once per facet')
   ? 'Steel-shingle orders round the whole-roof raw tile total up once, then add the roof allowance.'
   : note);
- return {...result,warnings,valid:result.errors.length===0,tailRun:developed.tailRun,mainRun:developed.mainRun};
+ return {...result,warnings,valid:result.errors.length===0,tailRun:developed.tailRun,mainRun:developed.mainRun,endRun:developed.endRun};
 }

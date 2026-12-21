@@ -20,17 +20,18 @@ export function buildPShapePerimeter({roof,returnBaseWidthMM,tailBaseWidthMM,tai
  const frame=Number(materials.side_frame_thickness_mm??70);
  const depth=Number(materials.rafter_depth_mm??220);
  const mainFront=roof.eaves?side:front;
+ const end=roof.eaves?.tailEnd??roof.eaves?.main;
  const definitions=[
   ['outer','Edwardian outer side',roof.projectionMM,side,roof.edwardianPitchDeg,mainFront,1],
   ['front','Edwardian front',roof.edwardianWidthMM,mainFront,roof.edwardianPitchDeg,side*2,2],
   ['return','Internal return',roof.returnMM,side,roof.edwardianPitchDeg,roof.eaves?side-front:0,0],
-  ['tail','Lean-to front',roof.tailWidthMM,front,roof.tailPitchDeg,(tailHip?side:(roof.openTailAllowanceMM??0))-side,tailHip||roof.openTailAllowanceMM>0?0:-1],
+  ['tail','Lean-to front',roof.tailWidthMM,front,roof.tailPitchDeg,(tailHip?(end?.base??side):(roof.openTailAllowanceMM??0))-side,tailHip||roof.openTailAllowanceMM>0?0:-1],
  ];
- if(tailHip)definitions.push(['end','Hipped tail end',roof.tailProjectionMM,side,roof.edwardianPitchDeg,front,1]);
+ if(tailHip)definitions.push(['end','Hipped tail end',roof.tailProjectionMM,end?.base??side,roof.tailHipPitchDeg,front,1]);
  const runs=definitions.map(([id,label,inside,base,pitch,extension,frameExtensions])=>({
   id,label,inside,base,pitch,outside:inside+extension,
   manufacturedInside:inside+(id==='tail'?(roof.tailOverhangMM??0):0),frameLength:inside+frame*frameExtensions,
-  soffit:(id==='tail'?roof.eaves?.tail.soffit:roof.eaves?.main.soffit)??soffitDepthMM??base-frame,
+  soffit:(id==='tail'?roof.eaves?.tail.soffit:id==='end'?end?.soffit:roof.eaves?.main.soffit)??soffitDepthMM??base-frame,
  }));
  if(![side,front,frame,depth].every(n=>Number.isFinite(n)&&n>0)||runs.some(r=>r.outside<=0||r.soffit<0)){
   return {valid:false,errors:['Check that the ringbeam bases cover the frame and leave positive eaves runs.']};
@@ -41,7 +42,7 @@ export function buildPShapePerimeter({roof,returnBaseWidthMM,tailBaseWidthMM,tai
   const angle=r.pitch*Math.PI/180;
   return {id:r.id,ringBeam:{eavesGeometry:{
    soffitDepthMM:r.soffit,
-   plumbCutHeightMM:(r.id==='tail'?roof.eaves?.tail.vfc:roof.eaves?.main.vfc)??depth/Math.cos(angle)-r.base*Math.tan(angle),
+   plumbCutHeightMM:(r.id==='tail'?roof.eaves?.tail.vfc:r.id==='end'?end?.vfc:roof.eaves?.main.vfc)??depth/Math.cos(angle)-r.base*Math.tan(angle),
    finishedFasciaHeightMM:roof.eaves?.fasciaHeightMM,
   }}};
  });

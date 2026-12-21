@@ -9,7 +9,8 @@ export function buildPShapeWallplateCutSchedule(roof, soffitMM, materials) {
   const hippedTail = roof.tailHipRunMM > 0;
   return buildVictorianHippedWallplateSchedule({
     materials,
-    requestedSidePitchDeg: roof.edwardianPitchDeg,
+    requestedLeftSidePitchDeg: hippedTail&&tailLeft?roof.tailHipPitchDeg:roof.edwardianPitchDeg,
+    requestedRightSidePitchDeg: hippedTail&&!tailLeft?roof.tailHipPitchDeg:roof.edwardianPitchDeg,
     geometry: {
       valid: roof.valid,
       widthMM: roof.widthMM + (roof.tailOverhangMM ?? 0),

@@ -22,7 +22,7 @@ import {getMaterials} from '../../lib/materials';
 import {isAdminUser} from '../../lib/userRole';
 
 const defaults={overallWidthMM:'',overallProjectionMM:'',tailWidthMM:'',tailProjectionMM:'',
- tailEavesExtensionMM:220,returnBaseWidthMM:220,tailBaseWidthMM:220,pitchDeg:'',tailPitchOverrideDeg:'',tileProductId:'britmetShingle',tailSide:'right',tailHip:false,tailAgainstWall:false,tailEndOverhangMM:'',tileColour:'Titanium',fasciaColour:'White',gutterProfile:'square',gutterColour:'White',soffitMode:'automatic',soffitMM:150,maxFinishedHeightMM:'',selectedCustomerId:'retail',deliveryPostcode:'',customerReference:''};
+ tailEavesExtensionMM:220,returnBaseWidthMM:220,tailBaseWidthMM:220,pitchDeg:'',tailPitchOverrideDeg:'',tailHipPitchOverrideDeg:'',tileProductId:'britmetShingle',tailSide:'right',tailHip:false,tailAgainstWall:false,tailEndOverhangMM:'',tileColour:'Titanium',fasciaColour:'White',gutterProfile:'square',gutterColour:'White',soffitMode:'automatic',soffitMM:150,maxFinishedHeightMM:'',selectedCustomerId:'retail',deliveryPostcode:'',customerReference:''};
 const draftKey='edwardianPShapeBetaDraft';
 function readDraft(){
  try{
@@ -324,7 +324,7 @@ export default function EdwardianPShapeDesign({technical=false,summary=false,til
  const [removedRafterIds,setRemovedRafterIds]=useState(draft.removedIds);
  useEffect(()=>{setGlazing([]);setGlassBay('');setVentBay('');},[
   inputs.overallWidthMM,inputs.overallProjectionMM,inputs.tailWidthMM,inputs.tailProjectionMM,
-  inputs.tailSide,inputs.tailHip,inputs.tailAgainstWall,inputs.pitchDeg,inputs.tailPitchOverrideDeg,
+  inputs.tailSide,inputs.tailHip,inputs.tailAgainstWall,inputs.pitchDeg,inputs.tailPitchOverrideDeg,inputs.tailHipPitchOverrideDeg,
   inputs.maxFinishedHeightMM,inputs.tileProductId,removedRafterIds,
  ]);
  useEffect(()=>{
@@ -531,6 +531,11 @@ export default function EdwardianPShapeDesign({technical=false,summary=false,til
     </select></label>
     <div className="p-orientation-ends"><label><input type="checkbox" checked={inputs.tailHip} onChange={event=>update('tailHip',event.target.checked)}/> Hip the outside end of the tail</label>
     <label><input type="checkbox" checked={Boolean(inputs.tailAgainstWall)} onChange={event=>update('tailAgainstWall',event.target.checked)}/> Against a wall</label></div>
+    {inputs.tailHip&&<label>Tail side pitch (°)
+     <input type="number" min="0" max="90" step="any" value={inputs.tailHipPitchOverrideDeg??''}
+      placeholder="Auto" onChange={event=>update('tailHipPitchOverrideDeg',event.target.value)}/>
+     {roof.valid&&<small>Hip position: {Math.round(roof.tailHipRunMM)} mm in from tail end · {roof.tailHipPitchDeg.toFixed(1)}°</small>}
+    </label>}
     {inputs.tailAgainstWall&&<p className="p-help">The side wall sits at the internal tail dimension, with no frame or overhang allowance.</p>}
     {!inputs.tailAgainstWall&&!inputs.tailHip&&<>
      {numeric('tailEndOverhangMM','Tail end overhang','mm')}
@@ -641,7 +646,8 @@ export default function EdwardianPShapeDesign({technical=false,summary=false,til
    <h2>Plan preview</h2>
    {roof.pitchRaised&&<p role="status">Pitches adjusted to meet the {roof.minimumPitchDeg}° tile minimum.</p>}
    {roof.pitchLimitedByHeight&&<p role="status">Pitches reduced to fit the maximum finished height.</p>}
-   {roof.eaves&&<p><strong>Resolved soffits</strong> Lean-to front {roof.eaves.tail.soffit.toFixed(1)} mm · Edwardian{inputs.tailHip?' and tail hip':''} {roof.eaves.main.soffit.toFixed(1)} mm</p>}
+   {roof.eaves?.tailSoffitCapped&&<p role="status">Lean-to soffit capped at 200 mm. The main roof soffit was reduced to align the eaves.</p>}
+   {roof.eaves&&<p><strong>Resolved soffits</strong> Lean-to front {Math.round(roof.eaves.tail.soffit)} mm · Edwardian{inputs.tailHip&&!roof.independentTailHip?' and tail hip':''} {Math.round(roof.eaves.main.soffit)} mm</p>}
    <p>Resolved main pitch {roof.edwardianPitchDeg.toFixed(1)}° · lean-to {roof.tailPitchDeg.toFixed(1)}°{inputs.tailHip&&` · tail side ${roof.edwardianPitchDeg.toFixed(1)}°`} · estimated finished height {Math.round(roof.finishedHeightMM)} mm</p>
    <div style={{maxWidth:750,margin:'0 auto'}}><EdwardianPShapeQuotationCAD roof={roof} inputs={designInputs} selectedRafter={selectedRafter} glazingPreviews={previews} onMoveGlazing={moveGlazing}/></div>
    {roof.tailOverhangMM>0&&<p><strong>Tail end overhang</strong> {roof.tailOverhangMM} mm beyond the {roof.tailSide}-hand frame · <strong>Manufactured tail span</strong> {roof.tailWidthMM+roof.tailOverhangMM} mm</p>}

@@ -1,0 +1,21 @@
+@media (min-width: 851px) {
+  .th-shape-gallery:has(.hbv-home-card) {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    gap: 20px 16px;
+  }
+  .th-shape-gallery:has(.hbv-home-card) .th-roof-diagram {
+    height: 155px;
+  }
+  .th-shape-gallery:has(.hbv-home-card) .th-roof-card:not(:disabled) {
+    min-height: 220px;
+  }
+  .th-shape-gallery:has(.hbv-home-card) .th-wide-roof {
+    grid-column: span 4;
+  }
+  .th-shape-gallery:has(.hbv-home-card) :nth-last-child(2 of :not(.th-wide-roof)) {
+    grid-column: 3 / span 2;
+  }
+  .th-shape-gallery:has(.hbv-home-card) .th-wide-roof .th-roof-diagram {
+    height: 205px;
+  }
+}

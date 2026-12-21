@@ -21,7 +21,7 @@ function facet(id,outline,pitchDeg){
 
 export function buildEdwardianPShapeGeometry({
  overallWidthMM,overallProjectionMM,edwardianWidthMM,edwardianProjectionMM,tailWidthMM,tailProjectionMM,
- externalValleyLengthMM,tailEavesExtensionMM=220,returnBaseWidthMM=220,tailBaseWidthMM=220,soffitMode,soffitMM,soffitDepthMM,materials={},pitchDeg,tailPitchOverrideDeg,maxFinishedHeightMM,tileProductId='britmetShingle',tailSide='right',tailHip=false,tailAgainstWall=false,tailEndOverhangMM=0,removedRafterIds=[],stationOffsets={},
+ externalValleyLengthMM,tailEavesExtensionMM=220,returnBaseWidthMM=220,tailBaseWidthMM=220,soffitMode,soffitMM,soffitDepthMM,materials={},pitchDeg,tailPitchOverrideDeg,tailHipPitchOverrideDeg,maxFinishedHeightMM,tileProductId='britmetShingle',tailSide='right',tailHip=false,tailAgainstWall=false,tailEndOverhangMM=0,removedRafterIds=[],stationOffsets={},
 }={}){
  const tailWidth=Number(tailWidthMM),tailProjection=Number(tailProjectionMM);
  const totalWidth=overallWidthMM==null?Number(edwardianWidthMM)+tailWidth:Number(overallWidthMM);
@@ -76,29 +76,50 @@ export function buildEdwardianPShapeGeometry({
  const tailPitchDeg=Math.max(tile.minimumPitchDeg,degrees(Math.atan(riseMM/tailProjection)));
  if(edwardianPitchDeg>=tile.maximumPitchDeg||tailPitchDeg>=tile.maximumPitchDeg)
   return invalid('The shared boss height exceeds the tile pitch range on one of the roof sections.');
+ const hasTailHipOverride=tailHip&&tailHipPitchOverrideDeg!=null&&tailHipPitchOverrideDeg!=='';
+ const tailHipPitchDeg=hasTailHipOverride?Number(tailHipPitchOverrideDeg):edwardianPitchDeg;
+ const tailHipRunMM=tailHip?(hasTailHipOverride?riseMM/Math.tan(radians(tailHipPitchDeg)):half):0;
+ if(hasTailHipOverride&&(!Number.isFinite(tailHipPitchDeg)||tailHipPitchDeg<tile.minimumPitchDeg||
+    tailHipPitchDeg>=tile.maximumPitchDeg||tailHipRunMM>=tailWidth+half))
+  return invalid('Choose a tail side pitch within the tile range that keeps the hip behind the lean-to facet.');
+ const independentTailHip=hasTailHipOverride&&Math.abs(tailHipPitchDeg-edwardianPitchDeg)>1e-7;
  const edwardianSoffitControls=soffitMode==='automatic'||soffitMode==='custom';
  const requestedSoffit=Number(soffitMode==='automatic'?150:soffitMode==='custom'?soffitMM??soffitDepthMM:soffitDepthMM??150);
  let eaves=null;
  if(soffitMode!=='none'&&(soffitMode||soffitDepthMM!=null)){
   if(!Number.isFinite(requestedSoffit)||requestedSoffit<0)return invalid('Enter a non-negative custom soffit depth.');
   if(requestedSoffit>0||edwardianSoffitControls){
-   const aligned=alignChamferedLathEaves(solveFacetEavesGeometry({
-    requestedReferenceSoffitMM:requestedSoffit,referencePitchDeg:edwardianSoffitControls?edwardianPitchDeg:tailPitchDeg,
-    leftPitchDeg:edwardianSoffitControls?tailPitchDeg:edwardianPitchDeg,hasLeftFacet:true,materials,
+   const solveEaves=(mainIsReference,referenceSoffitMM)=>alignChamferedLathEaves(solveFacetEavesGeometry({
+    requestedReferenceSoffitMM:referenceSoffitMM,referencePitchDeg:mainIsReference?edwardianPitchDeg:tailPitchDeg,
+    leftPitchDeg:mainIsReference?tailPitchDeg:edwardianPitchDeg,hasLeftFacet:true,
+    rightPitchDeg:tailHipPitchDeg,hasRightFacet:independentTailHip,materials,
     fasciaThicknessMM:Number(materials.fascia_thickness_mm??10),
     plyProjectionAllowanceMM:Number(materials.ply_projection_allowance_mm??5),
     fasciaLipMM:Number(materials.fascia_lip_mm??25),
    }));
+   const maximumTailSoffitMM=200;
+   let mainIsReference=edwardianSoffitControls;
+   let aligned=solveEaves(mainIsReference,requestedSoffit);
+   const tailSoffitCapped=mainIsReference&&aligned.solutionValid&&aligned.left.manufacturedSoffitMM>maximumTailSoffitMM;
+   if(tailSoffitCapped){
+    mainIsReference=false;
+    aligned=solveEaves(false,maximumTailSoffitMM);
+    if(!aligned.solutionValid||aligned.referenceSoffitAdjusted||aligned.left.manufacturedSoffitMM>requestedSoffit)
+     return invalid('The fascia cannot be aligned within the 200 mm lean-to soffit limit at these pitches.');
+   }
    if(!aligned.solutionValid)return invalid('The eaves solver cannot align the fascia at these pitches and soffit depths.');
-   if(edwardianSoffitControls&&aligned.referenceSoffitAdjusted)
+   if(mainIsReference&&aligned.referenceSoffitAdjusted)
     return invalid('The fascia cannot be aligned at the requested Edwardian soffit depth.');
    const profile=(geometry,base,soffit)=>({base,soffit,
     vfc:geometry.raw.manufacturedPlumbCutHeightMM,hfc:geometry.raw.manufacturedHorizontalFootCutMM});
-   const reference=profile(aligned.referenceGeometry,aligned.referenceBaseWidthMM,aligned.effectiveReferenceSoffitMM);
+   const referenceBase=tailSoffitCapped?aligned.frameThicknessMM+maximumTailSoffitMM:aligned.referenceBaseWidthMM;
+   const reference=profile(aligned.referenceGeometry,referenceBase,aligned.effectiveReferenceSoffitMM);
    const matched=profile(aligned.left.geometry,aligned.left.manufacturedHorizontalFootRunMM,aligned.left.manufacturedSoffitMM);
    eaves={
-    main:edwardianSoffitControls?reference:matched,
-    tail:edwardianSoffitControls?matched:reference,
+    main:mainIsReference?reference:matched,
+    tail:mainIsReference?matched:reference,
+    ...(independentTailHip?{tailEnd:profile(aligned.right.geometry,aligned.right.manufacturedHorizontalFootRunMM,aligned.right.manufacturedSoffitMM)}:{}),
+    tailSoffitCapped,
     fasciaHeightMM:aligned.chamferedLathAlignment.rows[0].candidateFinishedHeightMM+
      Number(materials.ring_beam_height_mm??40)+Number(materials.soffit_thickness_mm??9),
    };
@@ -108,7 +129,6 @@ export function buildEdwardianPShapeGeometry({
  const boss=point(half,0,riseMM),ridgeEnd=point(half,ridgeY,riseMM);
  const inside=point(width,tailProjection),frontLeft=point(0,projection),frontRight=point(width,projection);
  const tailFront=point(totalWidth,tailProjection),tailRear=point(totalWidth,0);
- const tailHipRunMM=tailHip?half:0;
  const tailHipHead=tailHip?point(totalWidth-tailHipRunMM,0,riseMM):null;
  const valleyPlanLengthMM=Math.hypot(half,tailProjection);
  const valleyLengthToInternalCornerMM=Math.hypot(valleyPlanLengthMM,riseMM);
@@ -131,7 +151,7 @@ export function buildEdwardianPShapeGeometry({
   facet('edwardian-valley-side',[boss,ridgeEnd,frontRight,inside],edwardianPitchDeg),
   facet('tail-front',[boss,inside,tailFront,tailHipHead??point(totalWidth,0,riseMM)],tailPitchDeg),
  ];
- if(tailHipHead)roofFacets.push(facet('tail-end',[tailHipHead,tailFront,tailRear],edwardianPitchDeg));
+ if(tailHipHead)roofFacets.push(facet('tail-end',[tailHipHead,tailFront,tailRear],tailHipPitchDeg));
  const framing=buildEdwardianPShapeFraming({width,projection,tailWidth,tailProjection,riseMM,tailHipHead,orient,removedRafterIds,stationOffsets});
  const line=(start,end)=>({start:orient(start),end:orient(end)});
  // The mitre seat is the internal frame corner. The shared hip profile
@@ -156,7 +176,7 @@ export function buildEdwardianPShapeGeometry({
   dryValley:valleyTakeoff.kit,
  };
  return {valid:true,errors:[],widthMM:totalWidth,projectionMM:projection,tailSide,edwardianWidthMM:width,tailWidthMM:tailWidth,tailProjectionMM:tailProjection,returnMM:projection-tailProjection,riseMM,requestedPitchDeg,finishedHeightMM:heightAt(riseMM),
-  edwardianPitchDeg,tailPitchDeg,tailHipRunMM,openTailAllowanceMM,tailOverhangMM,minimumPitchDeg:tile.minimumPitchDeg,
+  edwardianPitchDeg,tailPitchDeg,tailHipPitchDeg,tailHipRunMM,independentTailHip,openTailAllowanceMM,tailOverhangMM,minimumPitchDeg:tile.minimumPitchDeg,
   pitchRaised,pitchLimitedByHeight,eaves,outline,framing,
   facets:roofFacets.map(f=>({...f,outline:f.outline.map(orient)})),
   wallplate:line(point(0,0,riseMM),point(totalWidth+tailOverhangMM,0,riseMM)),

@@ -30,7 +30,7 @@ export function buildEdwardianPShapeCoveringMaterials({roof,inputs,materials:m,t
   {id:'return-hip',kind:'hip',lengthMM:edwardianHipMM},
  ];
  if(inputs.tailHip){
-  const sideRun=roof.tailHipRunMM+tiling.mainRun;
+  const sideRun=roof.tailHipRunMM+(tiling.endRun??tiling.mainRun);
   const frontRun=roof.tailProjectionMM+tiling.tailRun;
   edges.push({id:'tail-hip',kind:'hip',lengthMM:Math.hypot(sideRun,frontRun,
    frontRun*Math.tan(roof.tailPitchDeg*Math.PI/180))});

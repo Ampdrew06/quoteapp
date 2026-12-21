@@ -4,7 +4,7 @@ import {victorianPShapeRafterBounds,victorianPShapeRafterStations} from '../../l
 
 const threeFacetFields=['leftSideMM','leftChamferMM','frontMM','rightChamferMM','rightSideMM'];
 
-export default function VictorianPShapeEditors({roof,onFacetChange,onRafterChange,framingLocked}){
+export default function VictorianPShapeEditors({roof,onFacetChange,onRafterChange,isFacetLocked}){
  const [angles,setAngles]=useState(()=>roof.cornerAnglesDeg.map(String));
  const three=roof.frontFacetCount===3;
  const [geometryMode,setGeometryMode]=useState(roof.facetGeometrySpec?.mode??'angles');
@@ -17,6 +17,7 @@ export default function VictorianPShapeEditors({roof,onFacetChange,onRafterChang
  const [facetMessage,setFacetMessage]=useState('');
  const [rafterMessage,setRafterMessage]=useState('');
  const facet=roof.facets.find(item=>item.id===facetId);
+ const framingLocked=Boolean(facet&&isFacetLocked(facet));
  const stations=facet?victorianPShapeRafterStations(roof,facet):[];
  const [first,last]=facet?victorianPShapeRafterBounds(facet):[0,0];
  const editKey=row=>row.manualAddition?.id??row.id;
@@ -102,7 +103,7 @@ export default function VictorianPShapeEditors({roof,onFacetChange,onRafterChang
   </RoofOptionsPanel>
   <RoofOptionsPanel title="Edit rafter position — admin">
    <p className="vps-help">Side stations are measured from the house wall. Other stations are measured along the selected internal eave. Fixed boss and valley datums are locked.</p>
-   {framingLocked&&<p className="vps-help">Remove glazing before manually changing rafter positions.</p>}
+   {framingLocked&&<p className="vps-help">Remove glazing on this facet before changing its rafters.</p>}
    <label>Facet <select value={facetId} onChange={event=>{
     setFacetId(event.target.value);setRafterMessage('');
    }}>

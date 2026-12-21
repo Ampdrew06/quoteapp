@@ -5,7 +5,7 @@ export function pShapeQuotationOutline(roof, inputs) {
   const side = Number(roof.eaves?.main.base??inputs.returnBaseWidthMM ?? 220);
   const front = Number(roof.eaves?.tail.base??inputs.tailBaseWidthMM ?? 220);
   const mainFront = roof.eaves ? side : front;
-  const externalTail = width + (roof.tailHipRunMM > 0 ? side : (roof.openTailAllowanceMM ?? 0));
+  const externalTail = width + (roof.tailHipRunMM > 0 ? (roof.eaves?.tailEnd?.base??side) : (roof.openTailAllowanceMM ?? 0));
   const mirror = x => roof.tailSide === 'left' ? width - x : x;
   const outline = [[-side, 0], [-side, depth + mainFront], [main + side, depth + mainFront],
     [main + side, tail + front], [externalTail, tail + front], [externalTail, 0]]

@@ -3,6 +3,7 @@ export const victorianPShapeQuoteKey=victorianPShapeDraftKey+'Quote';
 
 export function victorianQuoteSignature(inputs,units){
  const entries=Object.entries(inputs).filter(([key,value])=>
+  !(key==='tailHipPitchOverrideDeg'&&(value==null||value===''))&&
   !(['victorianCornerAngles','victorianFacetGeometry'].includes(key)&&value==null)&&!(key==='rafterPositions'&&!Object.keys(value??{}).length));
  return JSON.stringify([entries.sort(([a],[b])=>a.localeCompare(b)),units]);
 }
