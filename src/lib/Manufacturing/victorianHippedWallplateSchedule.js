@@ -10,15 +10,16 @@ export function buildVictorianHippedWallplateSchedule({geometry:g,materials={},r
  if(!Number.isFinite(floor)||floor<0)return fail(['Valid ringbeam datum is required.']);
  const hasLeft=g.leftEndType!=='wall',hasRight=g.rightEndType!=='wall';
  const regular=calculateHippedLeanToGeometry({widthMM:g.widthMM,projectionMM:g.projectionMM,pitchDeg:g.pitchDeg,
-  requestedLeftSidePitchDeg,requestedRightSidePitchDeg,
-  soffitDepthMM:g.soffitMM,leftHipWidthMM:g.bossInsetMM,rightHipWidthMM:g.bossInsetMM,
+  requestedLeftSidePitchDeg:g.leftBossInsetMM==null?requestedLeftSidePitchDeg:null,
+  requestedRightSidePitchDeg:g.rightBossInsetMM==null?requestedRightSidePitchDeg:null,
+  soffitDepthMM:g.soffitMM,leftHipWidthMM:g.leftBossInsetMM??g.bossInsetMM,rightHipWidthMM:g.rightBossInsetMM??g.bossInsetMM,
   materials:{...materials,wallplate_height_mm:depth,side_frame_thickness_mm:g.frameMM},bossArrangement:'offset',hippedSides:hasLeft?(hasRight?'both':'left'):(hasRight?'right':'none')});
  const joint=regular.leftBossGeometry||regular.rightBossGeometry||null;
  let assembly=regular.wallplateAssembly;
  if((g.soffitMode==='specified'||g.eaves?.sideSoffitControl)&&g.eaves?.valid){
-  const footFor=(id,exists)=>{if(!exists)return null;const e=g.eaves.rows.find(row=>row.facetId===id),angle=joint.pitchDeg*Math.PI/180;
-   return {pitchDeg:joint.pitchDeg,horizontalFootCutMM:e.horizontalFootCutMM,verticalFootCutMM:e.verticalFootCutMM,externalSlopeMM:(joint.topPositionMM+e.horizontalFootCutMM)/Math.cos(angle)};};
-  assembly=calculateWallplateAssemblyGeometry({internalWidthMM:g.widthMM,memberDepthMM:depth,ringBeamHeightMM:floor,externalWallplateHeightMM:floor+g.riseMM+depth,left:footFor('F1',hasLeft),right:footFor('F5',hasRight)});
+  const footFor=(id,boss)=>{if(!boss)return null;const e=g.eaves.rows.find(row=>row.facetId===id),angle=boss.pitchDeg*Math.PI/180;
+   return {pitchDeg:boss.pitchDeg,horizontalFootCutMM:e.horizontalFootCutMM,verticalFootCutMM:e.verticalFootCutMM,externalSlopeMM:(boss.topPositionMM+e.horizontalFootCutMM)/Math.cos(angle)};};
+  assembly=calculateWallplateAssemblyGeometry({internalWidthMM:g.widthMM,memberDepthMM:depth,ringBeamHeightMM:floor,externalWallplateHeightMM:floor+g.riseMM+depth,left:footFor('F1',regular.leftBossGeometry),right:footFor('F5',regular.rightBossGeometry)});
  }
  if(!assembly?.valid||((hasLeft||hasRight)&&!joint?.valid))return fail(['The regular hipped lean-to wallplate rules cannot resolve this assembly.']);
  const sides=['left','right'].filter(side=>assembly[side]);

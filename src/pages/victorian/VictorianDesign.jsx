@@ -1,3 +1,4 @@
+import VictorianFrontWidthReview from '../../components/VictorianFrontWidthReview';
 import {FacetedVentPicker} from '../../components/FacetedGlazingControls';
 import {moveFacetedGlass,moveFacetedVent,placeFacetedGlass,placeFacetedVent} from '../../lib/geometry/facetedGlazingPlacement';
 import RoofOptionsPanel from '../../components/RoofOptionsPanel';
@@ -142,7 +143,30 @@ export function VictorianDesignContent({five=false}={}){
   {q.ventPricing?.count>0&&<p>{q.ventPricing.specification} · £{q.ventPricing.net.toFixed(2)} ex VAT</p>}
  </fieldset>;
  return <><VictorianNavigation five={five}/><main className="vd"><h1>Timberlite {five?'5 Facet Victorian':'Victorian'}</h1><p style={{color:'#555',marginTop:0,marginBottom:14}}>Enter your sizes and options below. We’ll show a plan preview and your price. Frame thickness is defaulted to 70mm, please confirm this when ordering.</p>
- <section className="vd-card"><fieldset disabled={busy} style={{border:0,padding:0,margin:0,minWidth:0}}>{inputs.quoteDisplayed&&g.valid&&q.valid&&(admin||!!String(inputs.deliveryPostcode||'').trim())&&<button id="victorian-quote-edit-toggle" type="button" aria-expanded={quoteInputsExpanded} aria-controls="victorian-quote-input-fields" onClick={()=>setQuoteInputsExpanded(open=>!open)} style={{width:'100%',background:'#0f766e',border:'1px solid #0f766e',borderRadius:10,color:'#fff',padding:'10px 14px',fontWeight:600,cursor:'pointer',marginBottom:quoteInputsExpanded?14:0}}>Edit {quoteInputsExpanded?'▴':'▾'}</button>}
+  <div data-victorian-front-width>
+  {g.valid&&Number.isFinite(g.frontLengthMM)?<VictorianFrontWidthReview
+  key={`${g.widthMM}:${g.projectionMM}:${g.frontLengthMM}`}
+  widthMM={g.frontLengthMM} collapseOnReview standardAngle={five?150:135}
+  assumed={g.customFacetGeometry?.assumedStandardCorners}
+  reviewed={Math.abs((inputs.frontWidthReviewedMM??0)-g.frontLengthMM)<0.01}
+  onAccept={()=>setInputs(old=>({...old,frontWidthReviewedMM:g.frontLengthMM}))}
+  onApply={frontMM=>{
+    if(!(frontMM<g.widthMM))return 'The front facet must be shorter than the overall roof width.';
+    if(Math.abs(frontMM-g.frontLengthMM)<0.01){
+      setInputs(old=>({...old,frontWidthReviewedMM:g.frontLengthMM}));
+      return null;
+    }
+    const next=updateInputs(inputs,'victorianFacetGeometry',{mode:'standard-front-width',frontMM});
+    const candidate={...next,victorianRearTrussPositionsMM:null,victorianSideJackPositionsMM:null,victorianFacetPositionsMM:null};
+    const revised=geometryBuilder({inputs:candidate,materials});
+    if(!revised.valid)return revised.errors.join(' ');
+    setInputs({...candidate,frontWidthReviewedMM:frontMM,quoteDisplayed:false,summaryPricingState:undefined});
+    return null;
+  }}/>:<p role="status">Front facet width · {Number(inputs.widthMM)>0&&Number(inputs.projMM)>0
+    ?g.errors?.join(' ')||'Check the roof dimensions to calculate the front facet width.'
+    :'Enter the internal width and projection to calculate the front facet width.'}</p>}
+ </div>
+<section className="vd-card"><fieldset disabled={busy} style={{border:0,padding:0,margin:0,minWidth:0}}>{inputs.quoteDisplayed&&g.valid&&q.valid&&(admin||!!String(inputs.deliveryPostcode||'').trim())&&<button id="victorian-quote-edit-toggle" type="button" aria-expanded={quoteInputsExpanded} aria-controls="victorian-quote-input-fields" onClick={()=>setQuoteInputsExpanded(open=>!open)} style={{width:'100%',background:'#0f766e',border:'1px solid #0f766e',borderRadius:10,color:'#fff',padding:'10px 14px',fontWeight:600,cursor:'pointer',marginBottom:quoteInputsExpanded?14:0}}>Edit {quoteInputsExpanded?'▴':'▾'}</button>}
  <div id="victorian-quote-input-fields" hidden={collapsed}><div className="vd-grid">
  {field('Width (internal, mm)','widthMM','number','e.g. 3800')}{field('Projection (internal, mm)','projMM','number','e.g. 4200')}
  {select('Tile system','tileProductId',[['britmetShingle','Britmet'],['metrotileShingle','Metrotile'],['liteSlate','LiteSlate'],['tapcoSlate','TapcoSlate']].filter(([id])=>admin||!['metrotileShingle','tapcoSlate'].includes(id)||id===inputs.tileProductId))}

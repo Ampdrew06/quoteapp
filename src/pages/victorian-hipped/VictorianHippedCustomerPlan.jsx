@@ -5,7 +5,7 @@ import React from 'react';
 const mm=value=>Number(value).toFixed(1).replace(/\.0$/,'');
 // D/O presentation only. All coordinates and dimensions come from the applied
 // roof geometry; the detailed factory plan remains a separate component.
-export default function VictorianHippedCustomerPlan({geometry:g,separateOutlineStrokes=false,onMoveVent,onMoveFixedGlazing,onSelectGlassBay,selectedGlassBay,pickerBays,pickerId}){
+export default function VictorianHippedCustomerPlan({geometry:g,surveyedFacetIds=[], separateOutlineStrokes=false,onMoveVent,onMoveFixedGlazing,onSelectGlassBay,selectedGlassBay,pickerBays,pickerId}){
  if(!g?.valid)return null;
  const minX=Math.min(...g.externalOutline.map(p=>p.xMM)),maxX=Math.max(...g.externalOutline.map(p=>p.xMM));
  const scale=Math.min(550/(maxX-minX),430/g.externalProjectionMM),left=(820-(maxX-minX)*scale)/2,right=left+(maxX-minX)*scale,top=105,bottom=top+g.externalProjectionMM*scale;
@@ -38,15 +38,15 @@ export default function VictorianHippedCustomerPlan({geometry:g,separateOutlineS
   const centre=f.points.reduce((n,p)=>({xMM:n.xMM+p.xMM/f.points.length,yMM:n.yMM+p.yMM/f.points.length}),{xMM:0,yMM:0});
   const dx=x(f.end.xMM)-x(f.start.xMM),dy=y(f.end.yMM)-y(f.start.yMM),length=Math.hypot(dx,dy),lx=(x(f.start.xMM)+x(f.end.xMM))/2-dy/length*18,ly=(y(f.start.yMM)+y(f.end.yMM))/2+dx/length*18;
   let angle=Math.atan2(dy,dx)*180/Math.PI;if(angle>90)angle-=180;if(angle<-90)angle+=180;
-  const pitch=f.id==='F1'||f.id==='F5'?g.sidePitchDeg:f.pitchDeg;
+  const pitch=f.pitchDeg;
   return <g key={f.id}>
    <text x={x(centre.xMM)} y={y(centre.yMM)+5} textAnchor="middle" fontSize="16" fontWeight="bold" stroke="#f8fafc" strokeWidth="4" paintOrder="stroke" fill="#111827">{f.id} · {pitch.toFixed(1)}°</text>
-   <text data-facet-length={f.id} transform={`translate(${lx},${ly}) rotate(${angle})`} textAnchor="middle" dominantBaseline="middle" fontSize="12" fill="#111827" stroke="white" strokeWidth="4" paintOrder="stroke">{mm(f.internalLengthMM)}</text>
+   <text data-facet-length={f.id} transform={`translate(${lx},${ly}) rotate(${angle})`} textAnchor="middle" dominantBaseline="middle" fontSize="12" fill={surveyedFacetIds.includes(f.id)||(!separateOutlineStrokes&&g.frontWidthSurveyAdjusted&&['F2','F4'].includes(f.id))?"#b91c1c":"#111827"} stroke="white" strokeWidth="4" paintOrder="stroke">{mm(f.internalLengthMM)}</text>
   </g>;
  })}
  {g.facets.slice(0,-1).map((f,i)=>{
   const index=g.internalOutline.findIndex(p=>Math.hypot(p.xMM-f.end.xMM,p.yMM-f.end.yMM)<.001),outer=g.externalOutline[index]||f.end,leftCorner=f.end.xMM<g.widthMM/2,frontCorner=Math.abs(f.end.yMM-g.projectionMM)<.001;
-  return <text key={`angle-${f.id}`} data-corner-angle={g.cornerAnglesDeg[i]} x={x(outer.xMM)+(leftCorner?-12:12)} y={y(outer.yMM)+(frontCorner?22:5)} textAnchor={leftCorner?'end':'start'} fontSize="12" fill="#334155" stroke="white" strokeWidth="4" paintOrder="stroke">{Number(g.cornerAnglesDeg[i].toFixed(2))}°</text>;
+  return <text key={`angle-${f.id}`} data-corner-angle={g.cornerAnglesDeg[i]} x={x(outer.xMM)+(leftCorner?-12:12)} y={y(outer.yMM)+(frontCorner?22:5)} textAnchor={leftCorner?'end':'start'} fontSize="12" fill={surveyedFacetIds.includes(f.id)||surveyedFacetIds.includes(g.facets[i+1]?.id)?"#b91c1c":"#334155"} stroke="white" strokeWidth="4" paintOrder="stroke">{Number(g.cornerAnglesDeg[i].toFixed(2))}°</text>;
  })}
  {onMoveFixedGlazing&&g.rafterLayout.glass?.openings.map(unit=>{
   const facet=g.facets.find(item=>item.id===unit.facetId);

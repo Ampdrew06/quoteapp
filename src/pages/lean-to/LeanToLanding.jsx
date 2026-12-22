@@ -323,6 +323,11 @@ if (typeof saved.right_exposed === "boolean") {
   setRightWall(saved.rightWall);
 }
 
+if (!saved.roofStyle || saved.roofStyle === "leanTo") {
+  setLeftOverhang(saved.left_overhang_mm == null ? "" : String(saved.left_overhang_mm));
+  setRightOverhang(saved.right_overhang_mm == null ? "" : String(saved.right_overhang_mm));
+}
+
 // Restore per-side support depths
 if (saved.leftSupportDepthMM !== undefined) {
   setLeftSupportDepthMM(
@@ -471,6 +476,12 @@ window.dispatchEvent(new Event("summary_adjustments_updated"));
 
         // Reset local state (blank/default form)
         setWidth("");setFrameThicknessMM(70);
+        if (!location.state.roofStyle || location.state.roofStyle === "leanTo") {
+          setLeftSupportDepthMM(70);
+          setRightSupportDepthMM(70);
+          setLeftOverhang("");
+          setRightOverhang("");
+        }
         setLeanToRafterPositionsMM(null);setHippedRafterPositionsMM(null);setRoofVentQuantities({});setLeanToFixedGlazing(null);setRoofVentOffsetsMM({});setHippedVentQuantities({});setHippedFixedGlazing([]);setHippedGlassBay('');
         setProj("");
         setPitch(15);
@@ -2077,14 +2088,31 @@ const moveHippedGlass = (unit,direction) => {
   if(design?.error)setHippedGlassMessage('The unit cannot move farther in that direction.');
   else updateHippedGlass(next);
 };
+const changeHippedWall=(side,checked)=>{
+  const left=side==="left";
+  (left?setLeftWall:setRightWall)(checked);
+  const patch={[`${side}_wall_present`]:checked,[`${side}_exposed`]:!checked};
+  if(checked){
+    (left?setLeftHip:setRightHip)(false);
+    patch[left?"leftHip":"rightHip"]=false;
+    if(isCentralBoss){
+      setBossArrangement("offset");
+      setLeftHip(!left&&!leftWall);
+      setRightHip(left&&!rightWall);
+      Object.assign(patch,{bossArrangement:"offset",leftHip:!left&&!leftWall,rightHip:left&&!rightWall});
+    }
+  }
+  setQuoteError("");
+  persist(patch);
+};
 const deliveryFields = (
   <>
 <label>Delivery postcode
   <input
     type="text"
     value={deliveryPostcode}
-    placeholder="Required"
-    aria-required="true"
+    placeholder={isAdmin ? undefined : "Required"}
+    aria-required={!isAdmin}
     onChange={(e) => {
   const v = e.target.value.toUpperCase();
 
@@ -2133,6 +2161,7 @@ onKeyDown={(e) => {
 );
 const designPlan = roofStyle === "hippedLeanTo" ? (
   <PlanDiagramHippedLeanTo
+  showRunningOutlet={gutterOutlet!=="none"}
   fixedGlazingOpenings={fixedGlazing.openings}
   glazingBays={fixedGlazing.bays}
   onMoveFixedGlazing={moveHippedGlass}
@@ -2202,10 +2231,10 @@ const hasVentPreview = roofStyle === "hippedLeanTo"
   Timberlite {roofStyle === "hippedLeanTo" ? "Hipped Lean-To" : "Lean-To"}
 </h1>
         </div>
-        <p className="lean-to-design-intro" style={{ color: "#555", marginTop: 0, marginBottom: 14 }}>
+        {roofStyle !== "leanTo" && roofStyle !== "hippedLeanTo" && <p className="lean-to-design-intro" style={{ color: "#555", marginTop: 0, marginBottom: 14 }}>
           Enter your sizes and options below. We’ll show a plan preview and your price. 
           Frame thickness is defaulted to 70mm, please confirm this when ordering.
-        </p>
+        </p>}
 
         <style>{`
           @media (max-width: 700px) {
@@ -2352,12 +2381,37 @@ const hasVentPreview = roofStyle === "hippedLeanTo"
                 )}
               </div>
             ) : (
+              roofStyle === "hippedLeanTo" ? <div>
+                <label>Soffit to Front (mm)
+                  <select value={sideSoffitMode} style={inputStyle} onChange={event=>{
+                    const mode=event.target.value;
+                    setSideSoffitMode(mode);
+                    setSideSoffitControlSide("both");
+                    if(mode==="automatic")changeFrontSoffit(150);
+                    persist({sideSoffitMode:mode,sideSoffitControlSide:"both"});
+                  }}>
+                    <option value="automatic">{eavesOverhangMM || 150} - Automatic</option>
+                    <option value="none">No soffit</option>
+                    <option value="specified">Side Soffit restriction</option>
+                  </select>
+                </label>
+                {sideSoffitMode==="specified"&&<label style={{display:"block",marginTop:6}}>Required side soffit (mm)
+                  <input type="number" min="0" value={specifiedSideSoffitMM} placeholder="e.g. 80" style={inputStyle}
+                    onChange={event=>{
+                      const value=event.target.value;
+                      setSpecifiedSideSoffitMM(value);
+                      setSideSoffitControlSide("both");
+                      persist({specifiedSideSoffitMM:value===""?null:Number(value),sideSoffitControlSide:"both"});
+                    }}/>
+                </label>}
+              </div> : (
               <label>
                 Soffit to Front (mm)
                 <input type="number" disabled={sideSoffitMode !== "automatic"}
                   value={sideSoffitMode !== "automatic" ? Number(hippedGeom?.effectiveFrontSoffitMM ?? eavesOverhangMM).toFixed(1) : eavesOverhangMM}
                   onChange={event => changeFrontSoffit(event.target.value)} style={inputStyle} />
               </label>
+              )
             )}
  {/* Gutter style + colour */}
             <label>Gutter profile
@@ -2538,7 +2592,7 @@ onChange={(e) => {
 )}
           </div>
           
-{isAdmin && (
+{isAdmin && roofStyle !== "leanTo" && roofStyle !== "hippedLeanTo" && (
   <div style={{ marginTop: 12 }}>
     <label>
       Customer
@@ -2547,41 +2601,67 @@ onChange={(e) => {
   </div>
 )}
 {roofStyle === "leanTo" && (
-  <RoofOptionsPanel title="Left/Right Side Options">
-    <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(2, minmax(0, 1fr))", gap: 10 }}>
+  <RoofOptionsPanel title="Frame Options">
+    <div style={{ display: "grid", gap: 12 }}>
+      <div style={{ maxWidth: isMobile ? undefined : "33%" }}>
+        <label>Front frame thickness (mm)
+          <input key={frameThicknessMM} type="number" min="0.1" step="any"
+            defaultValue={frameThicknessMM} style={inputStyle}
+            onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }}
+            onBlur={event => {
+              const value = Number(event.currentTarget.value);
+              if (!Number.isFinite(value) || value <= 0) {
+                event.currentTarget.value = frameThicknessMM;
+                return;
+              }
+              if (value === frameThicknessMM) return;
+              setFrameThicknessMM(value);
+              persist({ frameThicknessMM: value, side_frame_thickness_mm: value, frame_on_mm: value });
+            }}/>
+        </label>
+      </div>
       {[
         { side: "Left", wall: leftWall, setWall: setLeftWall, depth: leftSupportDepthMM, setDepth: setLeftSupportDepthMM, overhang: leftOverhangMM, setOverhang: setLeftOverhang },
         { side: "Right", wall: rightWall, setWall: setRightWall, depth: rightSupportDepthMM, setDepth: setRightSupportDepthMM, overhang: rightOverhangMM, setOverhang: setRightOverhang },
       ].map(({ side, wall, setWall, depth, setDepth, overhang, setOverhang }) => {
         const key = side.toLowerCase();
         return (
-          <div key={side} style={{ display: "grid", gap: 8 }}>
-            <label>
-              <input type="checkbox" checked={wall} onChange={event => {
-                const checked = event.target.checked;
-                setWall(checked);
-                persist({ [`${key}_wall_present`]: checked, [`${key}_exposed`]: !checked });
-              }} /> {side} side against a wall
-            </label>
-            {!wall && (
+          <fieldset key={side} style={{ margin: 0, minWidth: 0, border: "1px solid #d1d5db", borderRadius: 8, padding: 10 }}>
+            <legend>{side} side</legend>
+            <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(3, minmax(0, 1fr))", alignItems: "end", gap: 10 }}>
               <label>
-                {side} support depth (mm)
-                <input type="number" value={depth} onChange={event => {
-                  const value = event.target.value;
-                  setDepth(value === "" ? "" : Number(value));
-                  if (value !== "") persist({ [`${key}SupportDepthMM`]: Number(value) });
-                }} style={inputStyle} />
+                <input type="checkbox" aria-label={`${side} side against a wall`} checked={wall} onChange={event => {
+                  const checked = event.target.checked;
+                  setWall(checked);
+                  persist({ [`${key}_wall_present`]: checked, [`${key}_exposed`]: !checked });
+                }}/> Against a wall
               </label>
-            )}
-            <label>
-              {side} overhang (mm)
-              <input type="number" placeholder="e.g. 150" value={overhang} onChange={event => {
-                const value = event.target.value;
-                setOverhang(value);
-                persist({ [`${key}_overhang_mm`]: Number(value || 0) });
-              }} style={inputStyle} />
-            </label>
-          </div>
+              {!wall && <>
+                <label>{side} frame thickness (mm)
+                  <input type="number" min="0.1" step="any" value={depth} onChange={event => {
+                    const value = event.target.value;
+                    if (value === "" || Number(value) > 0) {
+                      setDepth(value === "" ? "" : Number(value));
+                      if (value !== "") persist({ [`${key}SupportDepthMM`]: Number(value) });
+                    }
+                  }} onBlur={() => {
+                    if (depth === "") {
+                      setDepth(70);
+                      persist({ [`${key}SupportDepthMM`]: 70 });
+                    }
+                  }} style={inputStyle}/>
+                </label>
+                <label>{side} overhang (mm)
+                  <input type="number" min="0" step="any" placeholder="e.g. 150 (optional)" value={overhang} onChange={event => {
+                    const value = event.target.value;
+                    if (Number(value) < 0) return;
+                    setOverhang(value);
+                    persist({ [`${key}_overhang_mm`]: Number(value || 0) });
+                  }} style={inputStyle}/>
+                </label>
+              </>}
+            </div>
+          </fieldset>
         );
       })}
     </div>
@@ -2621,53 +2701,50 @@ onChange={(e) => {
 )}
 {roofStyle === "hippedLeanTo" && (
     <HippedLeanToOptions
-    isAdmin={isAdmin}
-    inputStyle={inputStyle}
-    bossArrangement={bossArrangement}
-    onBossArrangementChange={value=>{setBossArrangement(value);setQuoteError('');persist({bossArrangement:value});}}
-    centralBossPositionMM={num(widthMM)/2}
-    leftHip={isCentralBoss || leftHip}
-    setLeftHip={setLeftHip}
-    rightHip={isCentralBoss || rightHip}
-    setRightHip={setRightHip}
-    leftHipWidthMM={isCentralBoss ? num(widthMM)/2 : leftHipWidthMM}
-    setLeftHipWidthMM={setLeftHipWidthMM}
-    rightHipWidthMM={isCentralBoss ? num(widthMM)/2 : rightHipWidthMM}
-    setRightHipWidthMM={setRightHipWidthMM}
-    requestedLeftSidePitchDeg={
-  requestedLeftSidePitchDeg
-}
-setRequestedLeftSidePitchDeg={
-  setRequestedLeftSidePitchDeg
-}
-
-requestedRightSidePitchDeg={
-  requestedRightSidePitchDeg
-}
-setRequestedRightSidePitchDeg={
-  setRequestedRightSidePitchDeg
-}
-    sideSoffitMode={sideSoffitMode}
-    setSideSoffitMode={setSideSoffitMode}
-    sideSoffitControlSide={sideSoffitControlSide}
-    setSideSoffitControlSide={setSideSoffitControlSide}
-    specifiedSideSoffitMM={specifiedSideSoffitMM}
-    setSpecifiedSideSoffitMM={setSpecifiedSideSoffitMM}
-    setLeftHipWidthManual={setLeftHipWidthManual}
-    setRightHipWidthManual={setRightHipWidthManual}
-    leftWall={leftWall}
-    setLeftWall={setLeftWall}
-    rightWall={rightWall}
-    setRightWall={setRightWall}
-    tileSystem={tileSystem}
-    minTilePitchDeg={minTilePitchDeg}
-    leftSidePitchDeg={leftSidePitchDeg}
-    rightSidePitchDeg={rightSidePitchDeg}
-    leftHipPitchTooLow={leftHipPitchTooLow}
-    rightHipPitchTooLow={rightHipPitchTooLow}
-    persist={persist}
-
-      />
+      inputStyle={inputStyle}
+      frameInput={<label>Front frame thickness (mm)
+          <input key={frameThicknessMM} type="number" min="0.1" step="any"
+            defaultValue={frameThicknessMM} style={inputStyle}
+            onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }}
+            onBlur={event => {
+              const value = Number(event.currentTarget.value);
+              if (!Number.isFinite(value) || value <= 0) {
+                event.currentTarget.value = frameThicknessMM;
+                return;
+              }
+              if (value === frameThicknessMM) return;
+              setFrameThicknessMM(value);
+              persist({ frameThicknessMM: value, side_frame_thickness_mm: value, frame_on_mm: value });
+            }}/>
+        </label>}
+      bossArrangement={bossArrangement} centralBossPositionMM={num(widthMM)/2}
+      leftHip={isCentralBoss||leftHip} setLeftHip={setLeftHip}
+      rightHip={isCentralBoss||rightHip} setRightHip={setRightHip}
+      leftHipWidthMM={isCentralBoss?num(widthMM)/2:hippedGeom?.leftPitchDerivedHipWidthMM??num(leftHipWidthMM)}
+      rightHipWidthMM={isCentralBoss?num(widthMM)/2:hippedGeom?.rightPitchDerivedHipWidthMM??num(rightHipWidthMM)}
+      leftBossPosition={leftHipWidthManual&&!requestedLeftSidePitchDeg?leftHipWidthMM:""}
+      rightBossPosition={rightHipWidthManual&&!requestedRightSidePitchDeg?rightHipWidthMM:""}
+      onLeftBossPosition={value=>{
+        setRequestedLeftSidePitchDeg("");
+        setLeftHipWidthManual(value!=="");
+        setLeftHipWidthMM(value===""?String(getDefaultHipWidth(projMM)):value);
+      }}
+      onRightBossPosition={value=>{
+        setRequestedRightSidePitchDeg("");
+        setRightHipWidthManual(value!=="");
+        setRightHipWidthMM(value===""?String(getDefaultHipWidth(projMM)):value);
+      }}
+      requestedLeftSidePitchDeg={requestedLeftSidePitchDeg}
+      setRequestedLeftSidePitchDeg={value=>{setLeftHipWidthManual(false);setRequestedLeftSidePitchDeg(value);}}
+      requestedRightSidePitchDeg={requestedRightSidePitchDeg}
+      setRequestedRightSidePitchDeg={value=>{setRightHipWidthManual(false);setRequestedRightSidePitchDeg(value);}}
+      leftWall={leftWall} rightWall={rightWall}
+      onLeftWallChange={checked=>changeHippedWall("left",checked)}
+      onRightWallChange={checked=>changeHippedWall("right",checked)}
+      tileSystem={tileSystem} minTilePitchDeg={minTilePitchDeg}
+      leftSidePitchDeg={leftSidePitchDeg} rightSidePitchDeg={rightSidePitchDeg}
+      leftHipPitchTooLow={leftHipPitchTooLow} rightHipPitchTooLow={rightHipPitchTooLow}
+    />
 )}
 {roofStyle === "hippedLeanTo" && (
  <RoofOptionsPanel title="Glazing Options">
@@ -2734,8 +2811,12 @@ setRequestedRightSidePitchDeg={
   </div>
  </RoofOptionsPanel>
 )}
-<div style={{ ...grid2Responsive, gridTemplateColumns: "repeat(2, minmax(0, 1fr))", marginTop: 14 }}>
+<div style={{ ...grid2Responsive, gridTemplateColumns: (roofStyle === "leanTo" || roofStyle === "hippedLeanTo") && isAdmin
+  ? (isMobile ? "1fr" : "repeat(3, minmax(0, 1fr))") : "repeat(2, minmax(0, 1fr))", marginTop: 14 }}>
   {deliveryFields}
+  {(roofStyle === "leanTo" || roofStyle === "hippedLeanTo") && isAdmin && <label>Customer
+    <CustomerPicker customers={customers} value={selectedCustomerId} onChange={e=>{const id=e.target.value;setSelectedCustomerId(id);const selected=customers.find(c=>c.id===id);persist({selectedCustomerId:id,customerName:id==='retail'?'Retail':selected?.name||'',discountPct:id==='retail'?0:Number(selected?.discountPct||0)});}} style={{display:"block",width:"100%"}}/>
+  </label>}
 </div>
           </div>
           <div
@@ -2799,7 +2880,20 @@ title={
           </div>
         </div>
 
-        <FrameThicknessEditor admin={isAdmin} value={frameThicknessMM} onApply={value=>{setFrameThicknessMM(value);if(!leftWall)setLeftSupportDepthMM(value);if(!rightWall)setRightSupportDepthMM(value);persist({frameThicknessMM:value,side_frame_thickness_mm:value,frame_on_mm:value,...(!leftWall?{leftSupportDepthMM:value}:{}),...(!rightWall?{rightSupportDepthMM:value}:{})});}}/>
+        {roofStyle !== "leanTo" && roofStyle !== "hippedLeanTo" && <FrameThicknessEditor admin={isAdmin} value={frameThicknessMM} onApply={value=>{setFrameThicknessMM(value);if(!leftWall)setLeftSupportDepthMM(value);if(!rightWall)setRightSupportDepthMM(value);persist({frameThicknessMM:value,side_frame_thickness_mm:value,frame_on_mm:value,...(!leftWall?{leftSupportDepthMM:value}:{}),...(!rightWall?{rightSupportDepthMM:value}:{})});}}/>}
+        {isAdmin&&roofStyle==='hippedLeanTo'&&<RoofOptionsPanel title="Boss arrangement — admin">
+          <label>Boss arrangement
+            <select value={bossArrangement} style={inputStyle} onChange={event=>{
+              const value=event.target.value;
+              setBossArrangement(value);
+              setQuoteError("");
+              persist({bossArrangement:value});
+            }}>
+              <option value="offset">Offset bosses</option>
+              <option value="central" disabled={leftWall||rightWall}>Single central boss</option>
+            </select>
+          </label>
+        </RoofOptionsPanel>}
         {isAdmin&&roofStyle==='hippedLeanTo'&&<HippedRafterPositionEditor geometry={hippedGeom} ventOpenings={hippedVentLayout.openings} widthMM={num(widthMM)} projectionMM={num(projMM)} positions={hippedRafterPositionsMM} admin={isAdmin} onApply={positions=>{setHippedRafterPositionsMM(positions);persist({hippedRafterPositionsMM:positions});}}/>}
         {hippedGeom?.manualRafterLayout?.valid===false&&<p role="alert">{hippedGeom.manualRafterLayout.errors.join(' ')}</p>}
         {isAdmin&&roofStyle==='leanTo'&&(!ventLayout.active||!ventLayout.error)&&<RafterPositionEditor
@@ -2824,7 +2918,7 @@ title={
               setLeanToRafterPositionsMM(positions);persist({leanToRafterPositionsMM:positions});
             }
           }}/>}
-        {summaryMaterials.leanToRafterLayout?.valid===false&&<p role="alert" style={{color:'#b91c1c'}}>{(summaryMaterials.leanToRafterLayout?.errors??summaryMaterials.manufactureGeometry?.manualRafterLayout?.errors??[]).join(' ')}</p>}
+        {(roofStyle !== "leanTo" || widthMM !== "")&&summaryMaterials.leanToRafterLayout?.valid===false&&<p role="alert" style={{color:'#b91c1c'}}>{(summaryMaterials.leanToRafterLayout?.errors??summaryMaterials.manufactureGeometry?.manualRafterLayout?.errors??[]).join(' ')}</p>}
         {/* Results */}
         {coveringPricingError && <p role="status">{coveringPricingError}</p>}
         {isCentralBoss && !centralPricingReady && <p role="status">{summaryMaterials.centralTrussCosts?.errors?.join(' ') || 'Complete the central-boss design before quoting.'}</p>}
@@ -3342,59 +3436,7 @@ title={
 </div>
           </div>
         )}
-        <div
-  style={{
-    marginTop: 16,
-    padding: 12,
-    border: "1px solid #d1d5db",
-    borderRadius: 8,
-    background: "#f9fafb",
-    fontSize: 13,
-  }}
->
-  {/*
-<h3 style={{ margin: "0 0 8px", fontSize: 15 }}>
-  Manufacturing geometry debug
-</h3>
-
-<p style={{ margin: "2px 0" }}>
-  <b>User soffit:</b> {manufactureGeom.userSoffitMM} mm
-</p>
-<p style={{ margin: "2px 0" }}>
-  <b>Effective soffit:</b> {manufactureGeom.effectiveSoffitMM} mm
-</p>
-<p style={{ margin: "2px 0" }}>
-  <b>Internal rafter length:</b> {manufactureGeom.internalRafterLengthMM} mm
-</p>
-<p style={{ margin: "2px 0" }}>
-  <b>Horizontal extension:</b> {manufactureGeom.horizontalExtensionMM} mm
-</p>
-<p style={{ margin: "2px 0" }}>
-  <b>External rafter extension:</b> {manufactureGeom.externalRafterExtensionMM} mm
-</p>
-<p style={{ margin: "2px 0" }}>
-  <b>Total rafter length:</b> {manufactureGeom.totalRafterLengthMM} mm
-</p>
-<p style={{ margin: "2px 0" }}>
-  <b>Vertical drop:</b> {manufactureGeom.verticalDropMM} mm
-</p>
-<p style={{ margin: "2px 0" }}>
-  <b>Plumb cut height:</b> {manufactureGeom.plumbCutHeightMM} mm
-</p>
-<p style={{ margin: "2px 0" }}>
-  <b>Finished fascia height:</b> {manufactureGeom.finishedFasciaHeightMM} mm
-</p>
-<p style={{ margin: "2px 0" }}>
-  <b>Fascia allowance:</b> {manufactureGeom.fasciaAllowanceMM} mm
-</p>
-<p style={{ margin: "2px 0" }}>
-  <b>Ordering fascia reference:</b> {manufactureGeom.fasciaOrderingReferenceMM} mm
-</p>
-<p style={{ margin: "2px 0" }}>
-  <b>Order fascia size:</b> {manufactureGeom.fasciaOrderSizeMM} mm
-</p>
-*/}
-</div>
+        {roofStyle !== "leanTo" && roofStyle !== "hippedLeanTo" && <div style={{marginTop:16,padding:12,border:"1px solid #d1d5db",borderRadius:8,background:"#f9fafb"}}/>}
       </div>
     </div>
   );

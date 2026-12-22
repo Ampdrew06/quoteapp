@@ -7,7 +7,6 @@ import {roofVentOptions} from '../../lib/glazingOptions';
 import {roofVentLabel} from '../../lib/Calculations/roofVentPricing';
 import MetrotileCarriageField from '../../components/MetrotileCarriageField';
 import CustomerPicker from '../../components/CustomerPicker';
-import SoffitRequirementControl from '../../components/SoffitRequirementControl';
 import {resolveGableSoffitInputs} from '../../lib/geometry/gableSoffitInputs';
 import {tileColoursFor} from '../../lib/tileColours';
 import React,{useState} from 'react';
@@ -69,10 +68,32 @@ export default function GableDesignForm({inputs,update,materials,customers,admin
  {select('Tile colour','tileColour',tileColoursFor(inputs.tileProductId,inputs.tileColour))}
  <MetrotileCarriageField admin={admin} inputs={inputs} update={update}/>
  {select('Fascia / Soffit colour','fasciaColour',['White','Rosewood','Black','Anthracite','Light Oak','Cream','Foiled (unspecified)'])}
- {field(!controlled&&admin&&inputs.separateSideSoffits?'Soffit to Left (mm)':'Soffit to Sides (mm)','leftSoffitMM')}
+ <div>
+  <label>Soffit to Sides (mm)
+   <select value={inputs.sideSoffitMode||'automatic'} onChange={event=>update('sideSoffitMode',event.target.value)} style={inputStyle}>
+    <option value="automatic">{admin&&inputs.separateSideSoffits?'Separate side sizes':`${inputs.leftSoffitMM??150} - Automatic`}</option>
+    <option value="none">No soffit</option>
+    <option value="specified">Side Soffit restriction</option>
+   </select>
+  </label>
+  {inputs.sideSoffitMode==='specified'&&field('Required side soffit (mm)','specifiedSideSoffitMM','e.g. 80')}
+ </div>
  {select('Gutter profile','gutterProfile',[['square','Square'],['ogee','Ogee'],['round','Round']])}{select('Gutter colour','gutterColour',['White','Black','Anthracite','Brown'])}
  {field('Pitch (degrees)','pitchDeg')}{field('Max Finished Height (mm)','maxFinishedHeightMM','Optional')}
- <section className="gd-specific"><h2>Gable Configuration</h2><div className="gd-grid">{field('Front Overhang (mm)','frontOverhangMM')}{!controlled&&admin&&inputs.separateSideSoffits&&field('Soffit to Right (mm)','rightSoffitMM')}<SoffitRequirementControl mode={inputs.sideSoffitMode||'automatic'} size={inputs.specifiedSideSoffitMM??''} onModeChange={v=>update('sideSoffitMode',v)} onSizeChange={v=>update('specifiedSideSoffitMM',v)} style={inputStyle}/></div><label style={{display:'flex',gap:8,marginTop:10}}><input type="checkbox" checked={inputs.gableAboveDoorway===true} onChange={e=>update('gableAboveDoorway',e.target.checked)}/> Front Gable is above a doorway</label><p>The stability bar is included above a doorway or when the internal width exceeds 3,800 mm.</p>{!controlled&&inputs.separateSideSoffits&&<p>Saved roof retains its separate left/right soffit sizes.</p>}</section>
+ <div className="gd-full-row"><RoofOptionsPanel title="Gable Configuration">
+  <div className="gd-grid">
+   {field('Front Overhang (mm)','frontOverhangMM')}
+   {!controlled&&admin&&inputs.separateSideSoffits&&<>
+    {field('Soffit to Left (mm)','leftSoffitMM')}
+    {field('Soffit to Right (mm)','rightSoffitMM')}
+   </>}
+  </div>
+  <label style={{display:'flex',gap:8,marginTop:10}}>
+   <input type="checkbox" checked={inputs.gableAboveDoorway===true} onChange={event=>update('gableAboveDoorway',event.target.checked)}/>
+   Front Gable is above a doorway
+  </label>
+  <p>The stability bar is included above a doorway or when the internal width exceeds 3,800 mm.</p>
+ </RoofOptionsPanel></div>
  <div style={{gridColumn:'1 / -1'}}><RoofOptionsPanel title="Glazing Options">
  <div className="gd-grid">
  <fieldset style={{margin:0,minWidth:0,border:'1px solid #d1d5db',borderRadius:8,padding:12}}>
@@ -140,10 +161,16 @@ export default function GableDesignForm({inputs,update,materials,customers,admin
   </details>
   {ventSummary.length>0&&<p>{ventSummary.join('; ')}</p>}
  </fieldset></div></RoofOptionsPanel></div>
- {['deliveryPostcode','customerReference'].map((key,n)=><label key={key}>{n?'Customer Reference':'Delivery postcode (required)'}<input type="text" value={inputs[key]} placeholder={n?'e.g. SMITH':''} onChange={e=>update(key,e.target.value)} style={inputStyle}/></label>)}
+ <div className={`gd-contact-row${admin?' gd-contact-admin':''}`}>
+  <label>Delivery postcode<input type="text" value={inputs.deliveryPostcode??''} placeholder={admin?undefined:'Required'}
+   aria-required={!admin} onChange={event=>update('deliveryPostcode',event.target.value)} style={inputStyle}/></label>
+  <label>Customer Reference<input type="text" value={inputs.customerReference??''} placeholder="e.g. SMITH"
+   onChange={event=>update('customerReference',event.target.value)} style={inputStyle}/></label>
+  {admin&&<label>Customer <CustomerPicker customers={customers} value={inputs.selectedCustomerId}
+   onChange={event=>update('selectedCustomerId',event.target.value)} style={{display:'block',width:'100%'}}/></label>}
  </div>
- {admin&&<div style={{marginTop:12}}><label>Customer <CustomerPicker customers={customers} value={inputs.selectedCustomerId} onChange={e=>update('selectedCustomerId',e.target.value)} style={{marginLeft:10}}/></label></div>}
+ </div>
  </div>{inputs.sideSoffitMode==='none'&&<p>No side soffit requested; the compulsory fascia lip remains. Front overhang is independent and can still be changed.</p>}<GablePricingPanel inputs={inputs} materials={materials} customers={customers} onChange={onChange} compact actionsOnly showQuote={showQuote} onQuote={quote} onReset={()=>{setVentSlope('');setVentBay(null);setVentCode('');setQuoteInputsExpanded(false);onReset();}}/>
- <style>{`.gd-card{background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:12px}.gd-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}.gd-grid label{min-width:0}.gd-grid input,.gd-grid select{display:block}.gd-specific{grid-column:1/-1;background:#f8fafc;border:1px solid #e5e7eb;border-radius:8px;padding:12px;margin:16px 0 0}.gd-specific h2{font-size:18px;font-weight:600;margin:0 0 8px}.gd-specific p{margin-bottom:0}.gd-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:14px}.gd-actions button{padding:10px 14px;border-radius:10px;border:1px solid #0ea5e9;background:#0284c7;color:#fff;font-weight:600;width:100%;cursor:pointer}.gd-actions button:disabled{opacity:.5;cursor:default}.gd-actions button:nth-child(2){background:#10b981;border-color:#10b981}.gd-actions button:nth-child(3){background:#64748b;border-color:#64748b}@media(max-width:600px){.gd-grid{grid-template-columns:1fr 1fr;gap:8px}}`}</style>
+ <style>{`.gd-card{background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:12px}.gd-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}.gd-grid label{min-width:0}.gd-grid input,.gd-grid select{display:block}.gd-full-row{grid-column:1/-1}.gd-contact-row{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:inherit}.gd-contact-admin{grid-template-columns:repeat(3,minmax(0,1fr))}.gd-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:14px}.gd-actions button{padding:10px 14px;border-radius:10px;border:1px solid #0ea5e9;background:#0284c7;color:#fff;font-weight:600;width:100%;cursor:pointer}.gd-actions button:disabled{opacity:.5;cursor:default}.gd-actions button:nth-child(2){background:#10b981;border-color:#10b981}.gd-actions button:nth-child(3){background:#64748b;border-color:#64748b}@media(max-width:600px){.gd-grid{grid-template-columns:1fr 1fr;gap:8px}.gd-contact-admin{grid-template-columns:1fr}}`}</style>
  </div>;
 }

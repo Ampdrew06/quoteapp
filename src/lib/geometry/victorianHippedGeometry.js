@@ -30,10 +30,16 @@ export function buildVictorianHippedGeometry({inputs={},materials={}}={}){
  g.hips.forEach(h=>{h.reference=numbering.byId[h.id];});
  g.manufactureNumbering=numbering;
  const rad=g.pitchDeg*Math.PI/180;
- return {...g,requestedPitchDeg:Number(inputs.pitchDeg),finishedHeightMM:Number(materials.ring_beam_height_mm??40)+g.projectionMM*Math.tan(rad)+248/Math.cos(rad)};
+ const frontFacet=g.facets.find(facet=>facet.id==='F3');
+ const frontWidthSurveyAdjusted=inputs.facetGeometry?.mode==='angles'&&
+  Math.abs((inputs.frontWidthReviewedMM??0)-(frontFacet?.internalLengthMM??Infinity))<0.01&&
+  g.cornerAnglesDeg.some(angle=>Math.abs(angle-135)>0.01);
+ return {...g,frontWidthSurveyAdjusted,requestedPitchDeg:Number(inputs.pitchDeg),finishedHeightMM:Number(materials.ring_beam_height_mm??40)+g.projectionMM*Math.tan(rad)+248/Math.cos(rad)};
 }
 function buildResolvedVictorianHippedGeometry({inputs={},materials={}}={}){
- if((inputs.facetGeometry?.mode&&inputs.facetGeometry.mode!=='template')||(inputs.leftEndType??'victorian')!=='victorian'||(inputs.rightEndType??'victorian')!=='victorian')return buildVictorianHippedEndGeometry({inputs,materials});
+ const independentEnds=['left','right'].some(side=>
+  inputs[side+'BossInsetMM']!=null||inputs[side+'RequestedSidePitchDeg']!==undefined);
+ if(independentEnds||(inputs.facetGeometry?.mode&&inputs.facetGeometry.mode!=='template')||(inputs.leftEndType??'victorian')!=='victorian'||(inputs.rightEndType??'victorian')!=='victorian')return buildVictorianHippedEndGeometry({inputs,materials});
  const fail=message=>({valid:false,errors:[message]});
  const w=Number(inputs.widthMM),p=Number(inputs.projMM),c=Number(inputs.cornerInsetMM),pitch=Number(inputs.pitchDeg??17),bossInput=Number(inputs.bossInsetMM),frame=Number(inputs.frameThicknessMM??70),soffit=Number(inputs.soffitMM??150),mode=inputs.soffitMode??'standard';
  if(![w,p,c,pitch,bossInput,frame,soffit].every(Number.isFinite))return fail('Enter finite dimensions and pitch.');
@@ -68,6 +74,6 @@ function buildResolvedVictorianHippedGeometry({inputs={},materials={}}={}){
  facets.forEach((f,i)=>{f.externalLengthMM=length(external[i],external[i+1]);});
  const hips=[outline[1],outline[2],outline[3],outline[4]].map((end,i)=>{const start=bosses[i<2?0:1],plan=length(start,end);return {id:`H${i+1}`,bossId:start.id,start,end,planLengthMM:plan,geometricSlopeMM:Math.hypot(plan,rise),pitchDeg:Math.atan2(rise,plan)*180/Math.PI};});
  const geometry={valid:true,errors:[],style:'Victorian Hipped Lean-To',eaves,sidePitchDeg:wallplateJoint.pitchDeg,wallplateJoint,widthMM:w,projectionMM:p,cornerInsetMM:c,bossInsetMM:b,pitchDeg:pitch,riseMM:rise,frameMM:frame,soffitMM:eaves.effectiveReferenceSoffitMM??soffit,soffitMode:mode,plyBaseWidthMM:eaves.referenceBaseWidthMM??d,fasciaThicknessMM:fascia,fittingToleranceMM:tolerance,cornerAnglesDeg:[135,135,135,135],mitresDeg:[22.5,22.5,22.5,22.5],internalOutline:outline,externalOutline:external,bosses,facets,hips,horizontalWallplateMM:w-2*b,externalWidthMM:Math.max(...external.map(q=>q.xMM))-Math.min(...external.map(q=>q.xMM)),externalProjectionMM:Math.max(...external.map(q=>q.yMM)),internalPlanAreaM2:(w*p-c*c)/1e6,internalSlopeAreaM2:facets.reduce((n,f)=>n+f.slopeAreaM2,0),wallplate:[{start:outline[0],end:bosses[0]},{start:bosses[0],end:bosses[1]},{start:bosses[1],end:outline[5]}]};
- const rafterLayout=buildVictorianHippedRafterLayout({geometry,positionsByFacet:inputs.victorianHippedFacetPositionsMM,alignmentByFacet:inputs.victorianHippedRafterAlignment,ventsByFacet:inputs.victorianHippedVentQuantities,ventCentres:inputs.victorianHippedVentCentres,fixedGlazing:inputs.victorianHippedFixedGlazing,materials});
+ const rafterLayout=buildVictorianHippedRafterLayout({geometry,positionsByFacet:inputs.victorianHippedFacetPositionsMM,alignmentByFacet:inputs.victorianHippedRafterAlignment,materials});
  return {...geometry,valid:rafterLayout.valid,errors:rafterLayout.errors,rafterLayout};
 }

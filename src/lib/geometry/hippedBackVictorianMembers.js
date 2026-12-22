@@ -66,3 +66,23 @@ export function buildHippedBackVictorianMembers(base, facets) {
       slopeMM:planRun/Math.cos(member.pitchDeg*Math.PI/180)};
   });
 }
+
+// Keep calculation IDs stable for saved drafts and connection checks.
+export function hippedBackVictorianMemberRefs(members) {
+  const sequence = [
+    'H1', ['Left side', 'y', 1],
+    'H6', ['Left chamfer', 'x', 1],
+    'H5', ['Centre front', 'x', 1],
+    'H4', ['Right chamfer', 'x', 1],
+    'H3', ['Right side', 'y', -1],
+    'H2', ['Rear / valley', 'x', -1],
+  ].flatMap(entry => {
+    if (typeof entry === 'string') return entry;
+    const [facet, axis, direction] = entry;
+    return members.filter(member => member.facet === facet)
+      .sort((a, b) => direction * (a.start[axis] - b.start[axis]))
+      .map(member => member.id);
+  });
+  const timber = ['valleyPlate', 'RB5', 'RB4', 'RB3', 'RB2', 'RB1'];
+  return Object.fromEntries([...sequence, ...timber].map((id, index) => [id, `R${index + 1}`]));
+}

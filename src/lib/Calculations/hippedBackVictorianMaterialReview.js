@@ -15,7 +15,7 @@ const areaMM2=points=>Math.abs(points.reduce((total,a,index)=>{
   return total+a.x*b.y-b.x*a.y;
 },0))/2;
 
-export function buildHippedBackVictorianMaterialReview(geometry,{valleySurface='wall'}={}) {
+export function buildHippedBackVictorianMaterialReview(geometry,{valleySurface='wall',valleyFinish='epdm',valleyOutlets,tileProductId='britmetShingle',gutterProfile='square',fasciaColour='White'}={}) {
   const {examples,jacks=[],frontHips=[],ringBeams=[]}=buildHippedBackVictorianWorkshop(geometry);
   const valley=buildHippedBackVictorianValleySetout(geometry);
   const rafterGroups=[...examples,...jacks];
@@ -68,11 +68,11 @@ export function buildHippedBackVictorianMaterialReview(geometry,{valleySurface='
     const planM2=areaMM2(facet.vertices)/1e6;
     return {name:facet.name,planM2,slopeM2:planM2/Math.cos(facet.pitchDeg*Math.PI/180)};
   });
-  const externalTiling=buildHippedBackVictorianTilingReview(geometry,ply[0]?.widthMM);
-  const covering=buildHippedBackVictorianCoveringReview({tiling:externalTiling,ringBeams,valleyPlate:valley,valleySurface});
-  const perimeter=buildHippedBackVictorianPerimeterReview(geometry,ringBeams);
+  const externalTiling=buildHippedBackVictorianTilingReview(geometry,ply[0]?.widthMM,tileProductId);
+  const covering=buildHippedBackVictorianCoveringReview({tiling:externalTiling,ringBeams,valleyPlate:valley,valleySurface,valleyFinish});
+  const perimeter=buildHippedBackVictorianPerimeterReview(geometry,ringBeams,gutterProfile,fasciaColour,valleyOutlets);
   const quantities=buildHippedBackVictorianQuantityReview(geometry,{ringBeams,externalTiling,valley});
-  return {rows,valleyPlywood,assemblyTimber,assemblyErrors:truss.valid?[]:truss.errors,facets,externalTiling,covering,perimeter,quantities,planM2:sum(facets,facet=>facet.planM2),
+  return {rows,nonStandardCorners:Math.abs(geometry.sideCornerDeg-135)>0.01,valleyPlywood,assemblyTimber,assemblyErrors:truss.valid?[]:truss.errors,facets,externalTiling,covering,perimeter,quantities,planM2:sum(facets,facet=>facet.planM2),
     slopeM2:sum(facets,facet=>facet.slopeM2),
     joistM:completeRafters&&frontHips.length===4&&rearHips.length===2?
       (rafterMM+frontJoistMM+rearJoistMM+valley.plateLengthMM)/1000:null};

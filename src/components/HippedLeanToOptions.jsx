@@ -3,164 +3,51 @@ import React from "react";
 import RoofOptionsPanel from "./RoofOptionsPanel";
 
 export default function HippedLeanToOptions({
-  isAdmin=false,bossArrangement="offset",onBossArrangementChange,centralBossPositionMM=0,
-  leftHip,
-  setLeftHip,
-  rightHip,
-  setRightHip,
-  leftHipWidthMM,
-  setLeftHipWidthMM,
-  rightHipWidthMM,
-  setRightHipWidthMM,
-  requestedLeftSidePitchDeg,
-  setRequestedLeftSidePitchDeg,
-  requestedRightSidePitchDeg,
-  setRequestedRightSidePitchDeg,
-  sideSoffitMode,
-  setSideSoffitMode,
-  setSideSoffitControlSide,
-  specifiedSideSoffitMM,
-  setSpecifiedSideSoffitMM,
-  setLeftHipWidthManual,
-  setRightHipWidthManual,
-  leftWall,
-  setLeftWall,
-  rightWall,
-  setRightWall,
-  tileSystem,
-  minTilePitchDeg,
-  leftSidePitchDeg,
-  rightSidePitchDeg,
-  leftHipPitchTooLow,
-  rightHipPitchTooLow,
-  persist,
-  inputStyle,
-  ventOptions,
+  bossArrangement, centralBossPositionMM, frameInput,
+  leftHip, setLeftHip, rightHip, setRightHip,
+  leftHipWidthMM, rightHipWidthMM, leftBossPosition, rightBossPosition,
+  onLeftBossPosition, onRightBossPosition,
+  requestedLeftSidePitchDeg, setRequestedLeftSidePitchDeg,
+  requestedRightSidePitchDeg, setRequestedRightSidePitchDeg,
+  leftWall, onLeftWallChange, rightWall, onRightWallChange,
+  tileSystem, minTilePitchDeg, leftSidePitchDeg, rightSidePitchDeg,
+  leftHipPitchTooLow, rightHipPitchTooLow, inputStyle,
 }) {
   const central = bossArrangement === "central";
   return (
   <>
-    <RoofOptionsPanel title="Hip Configuration">
-    {isAdmin && <label style={{display:'block',marginBottom:12}}>Boss arrangement
-      <select value={bossArrangement} onChange={e=>onBossArrangementChange(e.target.value)} style={{display:'block',marginTop:4,padding:6}}>
-        <option value="offset">Offset bosses</option><option value="central">Single central boss</option>
-      </select>
-    </label>}
-    {central && <p>Both hips meet one boss at {Number(centralBossPositionMM).toFixed(1)}mm from the internal left frame. Side pitches are calculated automatically. Gusset / closure bottom width: 595mm. {isAdmin ? 'Central-boss design; manufacture dimensions available.' : 'Admin-managed design.'}</p>}
+    <RoofOptionsPanel title="Configuration">
+    {frameInput}
+    {central && <p>Both hips meet one boss at {Number(centralBossPositionMM).toFixed(1)}mm from the internal left frame. Side pitches are calculated automatically. Gusset / closure bottom width: 595mm.</p>}
 
-   <div
-  style={{
-    display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(185px, 1fr))",
-    gap: "12px",
-    alignItems: "center",
-  }}
->
-  <label>
-  <input
-    type="checkbox"
-    disabled={central}
-    checked={leftHip}
-    onChange={(e) => setLeftHip(e.target.checked)}
-  />{" "}
-  Left Hip{" "}
-  {leftHip && (
-    <>
-      <input
-        type="number"
-        step="0.1"
-        placeholder="Side pitch"
-        disabled={central}
-        value={central ? Number(leftSidePitchDeg).toFixed(1) : requestedLeftSidePitchDeg}
-        onChange={(e) =>
-          setRequestedLeftSidePitchDeg(e.target.value)
-        }
-        style={{
-          marginLeft: 8,
-          width: 80,
-        }}
-      />
-
-      <span
-        style={{
-          marginLeft: 6,
-          fontSize: 12,
-          color: "#475569",
-        }}
-      >
-        °
-      </span>
-
-      <div
-        style={{
-          marginTop: 4,
-          fontSize: 11,
-          color: "#64748b",
-        }}
-      >
-        Current HP: {Number(leftHipWidthMM || 0).toFixed(0)} mm
-      </div>
-    </>
-  )}
-</label>
-
-  <label>
-  <input
-    type="checkbox"
-    disabled={central}
-    checked={rightHip}
-    onChange={(e) => setRightHip(e.target.checked)}
-  />{" "}
-  Right Hip{" "}
-  {rightHip && (
-    <>
-      <input
-        type="number"
-        step="0.1"
-        placeholder="Side pitch"
-        disabled={central}
-        value={central ? Number(rightSidePitchDeg).toFixed(1) : requestedRightSidePitchDeg}
-        onChange={(e) =>
-          setRequestedRightSidePitchDeg(e.target.value)
-        }
-        style={{
-          marginLeft: 8,
-          width: 80,
-        }}
-      />
-
-      <span
-        style={{
-          marginLeft: 6,
-          fontSize: 12,
-          color: "#475569",
-        }}
-      >
-        °
-      </span>
-
-      <div
-        style={{
-          marginTop: 4,
-          fontSize: 11,
-          color: "#64748b",
-        }}
-      >
-        Current HP: {Number(rightHipWidthMM || 0).toFixed(0)} mm
-      </div>
-    </>
-  )}
-</label>
+    <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(185px,1fr))",gap:12,alignItems:"start"}}>
+      {[
+        {side:"Left",enabled:leftHip,wall:leftWall,setEnabled:setLeftHip,pitch:leftSidePitchDeg,requested:requestedLeftSidePitchDeg,
+          setPitch:setRequestedLeftSidePitchDeg,position:leftBossPosition,setPosition:onLeftBossPosition,width:leftHipWidthMM},
+        {side:"Right",enabled:rightHip,wall:rightWall,setEnabled:setRightHip,pitch:rightSidePitchDeg,requested:requestedRightSidePitchDeg,
+          setPitch:setRequestedRightSidePitchDeg,position:rightBossPosition,setPosition:onRightBossPosition,width:rightHipWidthMM},
+      ].map(({side,enabled,wall,setEnabled,pitch,requested,setPitch,position,setPosition,width})=><div key={side}>
+        <label><input type="checkbox" disabled={central||wall} checked={enabled}
+          onChange={event=>setEnabled(event.target.checked)}/> {side} Hip</label>
+        {enabled&&<>
+          <label style={{display:"block",marginTop:6}}>{side} side pitch (°)
+            <input type="number" min="0.1" max="89.9" step="0.1" disabled={central}
+              value={central?Number(pitch).toFixed(1):requested}
+              placeholder={pitch>0?Number(pitch).toFixed(1):"Automatic"}
+              onChange={event=>setPitch(event.target.value)} style={inputStyle}/>
+          </label>
+          {!central&&<label style={{display:"block",marginTop:6}}>{side} boss from {side.toLowerCase()} frame (mm)
+            <input type="number" min="1" step="any" value={position} placeholder={String(Math.round(width))}
+              onChange={event=>setPosition(event.target.value)} style={inputStyle}/>
+          </label>}
+        </>}
+      </div>)}
 
   <label>
     <input
       type="checkbox"
       checked={leftWall}
-      onChange={(e) => {
-        const v = e.target.checked;
-        setLeftWall(v);
-        persist({ left_wall_present: v, left_exposed: !v });
-      }}
+      onChange={event=>onLeftWallChange(event.target.checked)}
     />{" "}
     Left Wall Present
   </label>
@@ -169,68 +56,10 @@ export default function HippedLeanToOptions({
     <input
       type="checkbox"
       checked={rightWall}
-      onChange={(e) => {
-        const v = e.target.checked;
-        setRightWall(v);
-        persist({ right_wall_present: v, right_exposed: !v });
-      }}
+      onChange={event=>onRightWallChange(event.target.checked)}
     />{" "}
     Right Wall Present
   </label>
-</div>
-    </RoofOptionsPanel>
-    <RoofOptionsPanel title="Soffit Requirement">
-<div
-  style={{
-    display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))",
-    gap: 12,
-    alignItems: "end",
-  }}
->
-  <label>
-    Soffit requirement
-    <select
-      value={sideSoffitMode}
-      onChange={(event) => {
-        const value = event.target.value;
-        setSideSoffitMode(value);
-        setSideSoffitControlSide("both");
-        persist({ sideSoffitMode: value,sideSoffitControlSide:"both" });
-      }}
-      style={{ ...inputStyle, display: "block", marginTop: 4 }}
-    >
-      <option value="automatic">Automatic</option>
-      <option value="specified">Soffit restriction to side</option>
-      <option value="none">No soffit</option>
-    </select>
-  </label>
-
-  {sideSoffitMode !== "automatic"&&<p>Applies to both open sides. With unequal pitches, the tighter side controls; any necessary front projection is retained.</p>}
-
-  {sideSoffitMode === "specified" && (
-    <label>
-      Required side soffit (mm)
-      <input
-        type="number"
-        min="0"
-        step="1"
-        value={specifiedSideSoffitMM}
-        onChange={(event) => {
-          const value = event.target.value;
-          setSpecifiedSideSoffitMM(value);
-          setSideSoffitControlSide("both");
-          persist({
-            sideSoffitControlSide:"both",
-            specifiedSideSoffitMM:
-              value === "" ? null : Number(value),
-          });
-        }}
-        placeholder="e.g. 80"
-        style={{ ...inputStyle, display: "block", marginTop: 4 }}
-      />
-    </label>
-  )}
 </div>
     </RoofOptionsPanel>
 {(leftHipPitchTooLow || rightHipPitchTooLow) && (
@@ -249,7 +78,7 @@ export default function HippedLeanToOptions({
       <div>
         ⚠ Left side pitch is {leftSidePitchDeg.toFixed(1)}°, below the minimum{" "}
         {minTilePitchDeg}° for {tileSystem === "liteslate" ? "LiteSlate" : "Britmet"}.
-        {central ? 'Raise the front pitch or review the roof dimensions.' : 'Increase the left hip width or raise the front pitch.'}
+        {central ? 'Raise the front pitch or review the roof dimensions.' : 'Reduce the left hip width or raise the front pitch.'}
       </div>
     )}
 
@@ -257,17 +86,16 @@ export default function HippedLeanToOptions({
       <div>
         ⚠ Right side pitch is {rightSidePitchDeg.toFixed(1)}°, below the minimum{" "}
         {minTilePitchDeg}° for {tileSystem === "liteslate" ? "LiteSlate" : "Britmet"}.
-        {central ? 'Raise the front pitch or review the roof dimensions.' : 'Increase the right hip width or raise the front pitch.'}
+        {central ? 'Raise the front pitch or review the roof dimensions.' : 'Reduce the right hip width or raise the front pitch.'}
       </div>
     )}
   </div>
 )}
     {!leftHip && !rightHip && (
       <p style={{ color: "#b91c1c", margin: "10px 0 0" }}>
-        Select at least one hip side.
+        With both hips removed, use the Lean-To template.
       </p>
     )}
-    {ventOptions && <div style={{ marginTop: 14 }}>{ventOptions}</div>}
   </>
 );
 }

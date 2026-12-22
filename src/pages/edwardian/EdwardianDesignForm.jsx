@@ -7,7 +7,6 @@ import EdwardianCustomerPlan from './EdwardianCustomerPlan';
 import RoofVentOptions from '../../components/RoofVentOptions';
 import MetrotileCarriageField from '../../components/MetrotileCarriageField';
 import CustomerPicker from '../../components/CustomerPicker';
-import SoffitRequirementControl from '../../components/SoffitRequirementControl';
 import {tileColoursFor} from '../../lib/tileColours';
 import React,{useState} from 'react';
 import GablePricingPanel from '../gable/GablePricingPanel';
@@ -40,14 +39,25 @@ export default function EdwardianDesignForm({inputs,update,materials,customers,a
  {select('Tile colour','tileColour',tileColoursFor(inputs.tileProductId,inputs.tileColour))}
  <MetrotileCarriageField admin={admin} inputs={inputs} update={update}/>
  {select('Fascia / Soffit colour','fasciaColour',['White','Rosewood','Black','Anthracite','Light Oak','Cream','Foiled (unspecified)'])}
- {['specified','none'].includes(inputs.sideSoffitMode)?<label>Soffit to Front (mm)<input style={inputStyle} disabled value={inputs.resolvedFrontSoffitMM??''}/></label>:field('Soffit to Front (mm)','soffitMM')}
+ <div>
+  <label>Soffit to Front (mm)
+   <select value={inputs.sideSoffitMode||'automatic'} onChange={event=>update('sideSoffitMode',event.target.value)} style={inputStyle}>
+    <option value="automatic">{inputs.soffitMM??150} - Automatic</option>
+    <option value="none">No soffit</option>
+    <option value="specified">Side Soffit restriction</option>
+   </select>
+  </label>
+  {inputs.sideSoffitMode==='specified'&&field('Required side soffit (mm)','specifiedSideSoffitMM','e.g. 80')}
+  {['specified','none'].includes(inputs.sideSoffitMode)&&inputs.resolvedFrontSoffitMM!=null&&
+    <small>Calculated front soffit {inputs.resolvedFrontSoffitMM} mm</small>}
+ </div>
  {select('Gutter profile','gutterProfile',[['square','Square'],['ogee','Ogee'],['round','Round']])}{select('Gutter colour','gutterColour',['White','Black','Anthracite','Brown'])}
  {field('Pitch (degrees)','pitchDeg')}{field('Max Finished Height (mm)','maxFinishedHeightMM','Optional')}
- <section className="gd-specific"><h2>Edwardian Configuration</h2><div className="gd-grid">
- 
- <SoffitRequirementControl mode={inputs.sideSoffitMode||'automatic'} size={inputs.specifiedSideSoffitMM??''} onModeChange={v=>update('sideSoffitMode',v)} onSizeChange={v=>update('specifiedSideSoffitMM',v)} style={inputStyle}/>
- </div>{admin&&<p style={{fontSize:12}}>Automatic rear trusses retain 665mm centres. The final oversized bay is split where needed; individual positions can be changed with Edit Rafter Position.</p>}{admin&&<><p><label style={{display:'flex',alignItems:'center',gap:8}}><input type="checkbox" style={{display:'inline',width:'auto'}} checked={inputs.ridgeMode==='frontPitch'} onChange={e=>update('adjustFrontPitch',e.target.checked)}/> Adjust front pitch (admin)</label></p>{inputs.ridgeMode==='frontPitch'&&<div className="gd-grid">{field('Front pitch (degrees)','frontPitchDeg')}</div>}</>}
- </section>
+ <div style={{gridColumn:'1 / -1'}}><RoofOptionsPanel title="Frames">
+  <div className="gd-grid">
+   {['Left','Front','Right'].map(side=><div key={side}><strong>{side}</strong> {inputs.frameThicknessMM??70} mm</div>)}
+  </div>
+ </RoofOptionsPanel></div>
  <div style={{gridColumn:'1 / -1'}}><RoofOptionsPanel title="Glazing Options">
  <div className="ed-glazing-grid">
  <fieldset>
@@ -104,11 +114,15 @@ export default function EdwardianDesignForm({inputs,update,materials,customers,a
   </div>}
   </details>
  </fieldset></div></RoofOptionsPanel></div>
- <div className="ed-contact-row">
- {['deliveryPostcode','customerReference'].map((key,n)=><label key={key}>{n?'Customer Reference':'Delivery postcode (required)'}<input type="text" value={inputs[key]} placeholder={n?'e.g. SMITH':''} onChange={e=>update(key,e.target.value)} style={inputStyle}/></label>)}
+ <div className={`ed-contact-row${admin?" ed-contact-admin":""}`}>
+ <label>Delivery postcode<input type="text" value={inputs.deliveryPostcode??''} placeholder={admin?undefined:'Required'}
+   aria-required={!admin} onChange={event=>update('deliveryPostcode',event.target.value)} style={inputStyle}/></label>
+ <label>Customer Reference<input type="text" value={inputs.customerReference??''} placeholder="e.g. SMITH"
+   onChange={event=>update('customerReference',event.target.value)} style={inputStyle}/></label>
+ {admin&&<label>Customer <CustomerPicker customers={customers} value={inputs.selectedCustomerId}
+   onChange={event=>update('selectedCustomerId',event.target.value)} style={{display:'block',width:'100%'}}/></label>}
  </div></div>
- {admin&&<div style={{marginTop:12}}><label>Customer <CustomerPicker customers={customers} value={inputs.selectedCustomerId} onChange={e=>update('selectedCustomerId',e.target.value)} style={{marginLeft:10}}/></label></div>}
  </div>{inputs.sideSoffitMode==='none'&&<p>No soffit requested. The compulsory fascia lip remains; any front strip needed for alignment is included.</p>}<GablePricingPanel family="edwardian" quotationBuilder={buildEdwardianQuotation} recordBuilder={buildEdwardianQuoteRecord} inputs={inputs} materials={materials} customers={customers} onChange={onChange} compact actionsOnly showQuote={showQuote} onQuote={quote} onReset={()=>{setVentFacet('');setVentBay(null);setVentCode('');setGlassBay('');setGlassKey('glazing_fixed_ambi_neutral_12');setQuoteInputsExpanded(false);onReset();}}/>
- <style>{`.gd-card{background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:12px}.gd-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}.ed-contact-row,.ed-glazing-grid{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.ed-glazing-grid>fieldset{min-width:0;margin:0;border:1px solid #d1d5db;border-radius:8px;padding:12px}.gd-grid label{min-width:0}.gd-grid input,.gd-grid select{display:block}.gd-specific{grid-column:1/-1;background:#f8fafc;border:1px solid #e5e7eb;border-radius:8px;padding:12px;margin:16px 0 0}.gd-specific h2{font-size:18px;font-weight:600;margin:0 0 8px}.gd-specific p{margin-bottom:0}.gd-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:14px}.gd-actions button{padding:10px 14px;border-radius:10px;border:1px solid #0ea5e9;background:#0284c7;color:#fff;font-weight:600;width:100%;cursor:pointer}.gd-actions button:disabled{opacity:.5;cursor:default}.gd-actions button:nth-child(2){background:#10b981;border-color:#10b981}.gd-actions button:nth-child(3){background:#64748b;border-color:#64748b}@media(max-width:600px){.ed-glazing-grid{grid-template-columns:1fr}.gd-grid{grid-template-columns:1fr 1fr;gap:8px}}`}</style>
+ <style>{`.gd-card{background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:12px}.gd-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}.ed-contact-row,.ed-glazing-grid{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.ed-glazing-grid>fieldset{min-width:0;margin:0;border:1px solid #d1d5db;border-radius:8px;padding:12px}.gd-grid label{min-width:0}.gd-grid input,.gd-grid select{display:block}.ed-contact-admin{grid-template-columns:repeat(3,minmax(0,1fr))}.gd-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:14px}.gd-actions button{padding:10px 14px;border-radius:10px;border:1px solid #0ea5e9;background:#0284c7;color:#fff;font-weight:600;width:100%;cursor:pointer}.gd-actions button:disabled{opacity:.5;cursor:default}.gd-actions button:nth-child(2){background:#10b981;border-color:#10b981}.gd-actions button:nth-child(3){background:#64748b;border-color:#64748b}@media(max-width:600px){.ed-glazing-grid,.ed-contact-admin{grid-template-columns:1fr}.gd-grid{grid-template-columns:1fr 1fr;gap:8px}}`}</style>
  </div>;
 }

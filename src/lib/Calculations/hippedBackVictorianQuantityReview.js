@@ -37,7 +37,7 @@ export function buildHippedBackVictorianQuantityReview(geometry,{ringBeams,exter
   }));
   const internal=[...laths.rows,...flatLaths];
   const external=externalTiling.tiling.facets.flatMap(facet=>facet.lathRows);
-  const support=externalTiling.edges.flatMap(edge=>[edge.lengthMM,edge.lengthMM]);
+  const support=externalTiling.steel?externalTiling.edges.flatMap(edge=>[edge.lengthMM,edge.lengthMM]):[];
   const ringLaths=ringBeams.flatMap(beam=>[beam.layers[2].outerMM,...beam.upstands.map(bay=>bay.widthMM)]);
   const internalM=sum(internal,row=>row.lengthMM)/1000;
   const lathRuns=[...internal.map(row=>row.lengthMM),...external.map(row=>row.widthMM),...support,...ringLaths];
@@ -84,8 +84,9 @@ export function buildHippedBackVictorianQuantityReview(geometry,{ringBeams,exter
     externalRowScrews:sum(external,row=>rowFixings(row.widthMM)),
     supportScrews:sum(support,length=>Math.ceil(length/500)+1),
   });
-  const tileScrews=externalTiling.tiling.tileQuantityOrdered*3+
-    sum(externalTiling.edges,edge=>edge.tileQty)*4+geometry.hips.length*2+2*5;
+  const tileScrews=externalTiling.tiling.tileQuantityOrdered*(externalTiling.steel?3:2)+
+    (externalTiling.steel?sum(externalTiling.edges,edge=>edge.tileQty)*4+geometry.hips.length*2:0)+
+    (externalTiling.product.id==='britmetShingle'?10:0);
   const eaveScrews=sum(ringBeams,beam=>beam.seats.length)*2;
   const bosses=2;
   const sparPairs=geometry.hips.length+geometry.members.filter(member=>member.kind==='Boss rafter').length;
@@ -103,7 +104,7 @@ export function buildHippedBackVictorianQuantityReview(geometry,{ringBeams,exter
     ['5 × 80 eave fixing screws',Math.ceil(eaveScrews/200),'boxes',`${eaveScrews} screws at two per scheduled eave seat`],
     ['Internal lath fixing screws',lathFixings.internalBoxes,'boxes',`${lathFixings.internalScrews} estimated screws`],
     ['External lath fixing screws',lathFixings.externalBoxes,'boxes',`${lathFixings.externalScrews} estimated screws, including hip/ridge support laths`],
-    ['Britmet tile and accessory screws',Math.ceil(tileScrews/200),'boxes',`${tileScrews} screws including five per Universal adaptor`],
+    ['Tile fixing screws',Math.ceil(tileScrews/200),'boxes',`${tileScrews} screws · ${externalTiling.steel?'steel field and priced accessories':'field slates only'}`],
     ['150 mm concrete screws',concreteScrewAllowance().qty,'screws','Standard site allowance'],
     ['Expanding foam',2,'cans','Standard site allowance'],
     ['Aluminium tape',1,'50 m roll','Standard site allowance'],
@@ -114,5 +115,5 @@ export function buildHippedBackVictorianQuantityReview(geometry,{ringBeams,exter
     ['32 mm drywall screws · variable joist hangers',variableJoistHangers*28,'consumed','Provisional allowance of 28 per variable joist hanger'],
   ];
   if(staples.valid)fixings.push([staples.label,staples.qty,staples.unit,'Factory allowance']);
-  return {insulation,fixings,errors:staples.valid?[]:staples.errors};
+  return {insulation,fixings,pir50M2:cradleM2+ringPirM2,pir100M2:slabM2,ceilingM2,membraneM2,lathM:sum(lathRuns,length=>length)/1000,errors:staples.valid?[]:staples.errors};
 }

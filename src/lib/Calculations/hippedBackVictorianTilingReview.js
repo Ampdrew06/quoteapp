@@ -54,22 +54,24 @@ export function developHippedBackVictorianSurface(geometry,{mainEaveExtensionMM=
   return {facets,flat,outside,dropMM};
 }
 
-export function buildHippedBackVictorianTilingReview(geometry,mainPlyWidthMM){
+export function buildHippedBackVictorianTilingReview(geometry,mainPlyWidthMM,tileProductId='britmetShingle'){
   const fail=error=>({valid:false,errors:[error]});
   if(!Number.isFinite(mainPlyWidthMM)||mainPlyWidthMM<=0)return fail('Resolve the main ringbeam base before setting out the tiles.');
   const surface=developHippedBackVictorianSurface(geometry,{mainEaveExtensionMM:mainPlyWidthMM+50});
   if(!surface)return fail('One or more external tiling facets could not be set out.');
   const {facets,outside,dropMM}=surface;
-  const product=getTileProduct('britmetShingle');
+  const product=getTileProduct(tileProductId);
   const tiling=calculateRoofTiling({facets,product});
   if(tiling.errors.length)return {valid:false,errors:tiling.errors};
-  const edges=orderSteelHipRidgeRuns([
+  const edgeRuns=[
     {id:'Ridge',lengthMM:geometry.ridgeLengthMM},
     ...geometry.hips.map(([corner,boss],index)=>{
       const end=index<2?{xMM:corner.x,yMM:corner.y}:outside[index];
       return {id:`H${index+1}`,lengthMM:Math.hypot(end.xMM-boss.x,end.yMM-boss.y,
         geometry.riseMM+(index<2?0:dropMM))};
     }),
-  ]);
-  return {valid:true,facets,tiling,edges,outside,dropMM};
+  ];
+  const steel=product.family==='steelShingle';
+  const edges=steel?orderSteelHipRidgeRuns(edgeRuns):edgeRuns;
+  return {valid:true,facets,tiling,edges,outside,dropMM,product,steel};
 }

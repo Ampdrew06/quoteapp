@@ -82,6 +82,13 @@ export function AdminQuotes() {
     const item = (q || []).find((r) => r?.quote_number === quoteNumber);
     if (!item) return;
     activateDesignRecord(item);
+    if((item.inputs_json?.roofStyle||item.roof_style)==='hipped-back-victorian'){
+      const draft={...item.inputs_json,customerName:item.customer_name,previewReady:true,
+        quoteId:item.id,quoteNumber:item.quote_number,savedTrial:{id:item.id,number:item.quote_number,pricing:item.pricing_json}};
+      localStorage.setItem('hippedBackVictorianGeometryDraft',JSON.stringify(draft));
+      nav('/quote/hipped-back-victorian?view=summary');
+      return;
+    }
     if(openEdwardianPShape(item,nav))return;
 
     if(isDoubleEdwardianQuote(item)){nav("/quote/double-edwardian");return;}
@@ -230,7 +237,7 @@ const convertToJob = async (quote) => {
                         >
                           Edit
                         </button>
-{r.status !== "converted_to_job"  && (
+{(r.inputs_json?.roofStyle||r.roof_style)!=='hipped-back-victorian' && r.status !== "converted_to_job"  && (
   <button
     onClick={() => convertToJob(r)}
     className="border rounded px-2 py-1"

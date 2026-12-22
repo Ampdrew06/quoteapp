@@ -35,6 +35,7 @@ export default function PlanDiagramHippedLeanTo({
   leftWall,
   rightWall,
   separateOutlineStrokes = false,
+  showRunningOutlet = false,
   roofVentOpenings = [], fixedGlazingOpenings = [],
   onMoveFrontVent, onMoveSideVent, onMoveFixedGlazing, glazingBays = [], onSelectGlassBay, selectedGlassBay,
 }) {
@@ -291,6 +292,10 @@ const extBack = yBack;
           <rect x={ox} y={oy} width={ow} height={oh} fill="#f8fafc" stroke="#111827" strokeWidth="2" />
         </>
       )}
+
+      {showRunningOutlet&&<circle cx={extLeft-7} cy={extBack+7} r="4" fill="#111827">
+        <title>Running gutter outlet included</title>
+      </circle>}
 
       {/* Wallplate: centre flat section */}
       <line
